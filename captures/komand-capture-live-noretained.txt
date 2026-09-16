@@ -1,0 +1,76 @@
+APK.audio/System/Agents/komand {"agent":"komand","lastBeat":"2026-08-30T15:48:34.790Z","pid":2638157,"schemaVersion":1.0,"startedAt":"2026-08-30T15:48:34.790Z","status":"online","version":"0.1.0"}
+APK.audio/Gui/Komands/DMM/Set_Integration_NPLC/config {"komand_handler":{"enable":true,"komand_type":"set","command":"Set_Integration_NPLC","model":"34401A","input_name":"nplc","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+APK.audio/System/Protocols/komand/monitor/in {"komand_handler":{"enable":true,"komand_type":"set","command":"Set_Integration_NPLC","model":"34401A","input_name":"nplc","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+APK.audio/Gui/Komands/DMM/Set_Integration_NPLC {"value":10,"full_id":"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC"}
+APK.audio/System/Protocols/komand/monitor/in {"value":10,"full_id":"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"SET Set_Integration_NPLC -> :SENSe:VOLTage:DC:NPLC 10  →  the global publish topic","source":"komand","ts":1788104957.9900887}
+APK.audio/System/Protocols/komand/pub :SENSe:VOLTage:DC:NPLC 10
+APK.audio/System/Protocols/komand/monitor/out :SENSe:VOLTage:DC:NPLC 10
+APK.audio/Gui/Komands/DMM/Clear_Status/config {"komand_handler":{"enable":true,"komand_type":"do","command":"Clear_Status","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+APK.audio/System/Protocols/komand/monitor/in {"komand_handler":{"enable":true,"komand_type":"do","command":"Clear_Status","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+APK.audio/Gui/Komands/DMM/Clear_Status {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/monitor/in {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"DO Clear_Status -> *CLS  →  the global publish topic","source":"komand","ts":1788104959.5952957}
+APK.audio/System/Protocols/komand/pub {"correlation_id":"APK.audio/Gui/Komands/DMM/Clear_Status","command":"*CLS"}
+APK.audio/System/Protocols/komand/monitor/out *CLS
+APK.audio/Gui/Komands/DMM/Fetch_Existing/config {"komand_handler":{"enable":true,"komand_type":"nab","command":"Fetch_Existing","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+APK.audio/System/Protocols/komand/monitor/in {"komand_handler":{"enable":true,"komand_type":"nab","command":"Fetch_Existing","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+APK.audio/Gui/Komands/DMM/Fetch_Existing {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Fetch_Existing"}
+APK.audio/System/Protocols/komand/monitor/in {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Fetch_Existing"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"NAB Fetch_Existing -> :FETCh?  →  the global publish topic","source":"komand","ts":1788104961.2093928}
+APK.audio/System/Protocols/komand/pub {"correlation_id":"APK.audio/Gui/Komands/DMM/Fetch_Existing","command":":FETCh?"}
+APK.audio/System/Protocols/komand/monitor/out :FETCh?
+APK.audio/Gui/Komands/DMM/Config_DC_Volts/config {"komand_handler":{"enable":true,"komand_type":"rig","command":"Config_DC_Volts","model":"34401A","input_name":"range","sub_path":"","converter":"","readback":"","target":"","params":{"resolution":"MAX"}}}
+APK.audio/System/Protocols/komand/monitor/in {"komand_handler":{"enable":true,"komand_type":"rig","command":"Config_DC_Volts","model":"34401A","input_name":"range","sub_path":"","converter":"","readback":"","target":"","params":{"resolution":"MAX"}}}
+APK.audio/Gui/Komands/DMM/Config_DC_Volts {"value":"10","full_id":"APK.audio/Gui/Komands/DMM/Config_DC_Volts"}
+APK.audio/System/Protocols/komand/monitor/in {"value":"10","full_id":"APK.audio/Gui/Komands/DMM/Config_DC_Volts"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"RIG Config_DC_Volts -> :CONFigure:VOLTage:DC 10,MAX  →  the global publish topic","source":"komand","ts":1788104962.8147604}
+APK.audio/System/Protocols/komand/pub {"correlation_id":"APK.audio/Gui/Komands/DMM/Config_DC_Volts","command":":CONFigure:VOLTage:DC 10,MAX"}
+APK.audio/System/Protocols/komand/monitor/out :CONFigure:VOLTage:DC 10,MAX
+APK.audio/Gui/Komands/DMM/Clear_Status {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/monitor/in {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"DO Clear_Status -> *CLS  →  the global publish topic","source":"komand","ts":1788104964.0169952}
+APK.audio/System/Protocols/komand/pub {"correlation_id":"APK.audio/Gui/Komands/DMM/Clear_Status","command":"*CLS"}
+APK.audio/System/Protocols/komand/monitor/out *CLS
+APK.audio/Gui/Komands/DMM/Clear_Status {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/monitor/in {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"DO Clear_Status -> *CLS  →  the global publish topic","source":"komand","ts":1788104964.018071}
+APK.audio/System/Protocols/komand/pub {"correlation_id":"APK.audio/Gui/Komands/DMM/Clear_Status","command":"*CLS"}
+APK.audio/System/Protocols/komand/monitor/out *CLS
+APK.audio/Gui/Komands/DMM/Clear_Status {"value":false,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/monitor/in {"value":false,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/Gui/Komands/DMM/Clear_Status {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/monitor/in {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"DO Clear_Status -> *CLS  →  the global publish topic","source":"komand","ts":1788104966.534488}
+APK.audio/System/Protocols/komand/pub {"correlation_id":"APK.audio/Gui/Komands/DMM/Clear_Status","command":"*CLS"}
+APK.audio/System/Protocols/komand/monitor/out *CLS
+APK.audio/Gui/Komands/DMM/Clear_Status (null)
+APK.audio/System/Protocols/komand/monitor/in (null)
+APK.audio/Gui/Komands/DMM/Config_DC_Volts/Input/resolution {"value":"MIN","full_id":"APK.audio/Gui/Komands/DMM/Config_DC_Volts/Input/resolution"}
+APK.audio/System/Protocols/komand/monitor/in {"value":"MIN","full_id":"APK.audio/Gui/Komands/DMM/Config_DC_Volts/Input/resolution"}
+APK.audio/Gui/Komands/DMM/Not_A_Real_Command/config {"komand_handler":{"enable":true,"komand_type":"do","command":"Not_A_Real_Command","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+APK.audio/System/Protocols/komand/monitor/in {"komand_handler":{"enable":true,"komand_type":"do","command":"Not_A_Real_Command","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+APK.audio/Gui/Komands/DMM/Not_A_Real_Command {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Not_A_Real_Command"}
+APK.audio/System/Protocols/komand/monitor/in {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Not_A_Real_Command"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"error","message":"DO Not_A_Real_Command is not in 34401A's command table — nothing sent","source":"komand","ts":1788104968.9424212}
+APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted/config {"komand_handler":{"enable":true,"komand_type":"set","command":"Set_Integration_NPLC","model":"34401A","input_name":"nplc","sub_path":"","converter":"","readback":"Get_Nplc","target":"APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write","params":{}}}
+APK.audio/System/Protocols/komand/monitor/in {"komand_handler":{"enable":true,"komand_type":"set","command":"Set_Integration_NPLC","model":"34401A","input_name":"nplc","sub_path":"","converter":"","readback":"Get_Nplc","target":"APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write","params":{}}}
+APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted {"value":1.0,"full_id":"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted"}
+APK.audio/System/Protocols/komand/monitor/in {"value":1.0,"full_id":"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"SET Set_Integration_NPLC -> :SENSe:VOLTage:DC:NPLC 1  →  DMM/34401A/Dev0","source":"komand","ts":1788105027.8002958}
+APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write :SENSe:VOLTage:DC:NPLC 1
+APK.audio/System/Protocols/komand/monitor/out :SENSe:VOLTage:DC:NPLC 1
+APK.audio/Gui/Komands/DMM/Set_Integration_NPLC 10
+APK.audio/System/Protocols/komand/monitor/in 10
+APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted/config {"komand_handler":{"enable":true,"komand_type":"set","command":"Set_Resolution_Nplcycles","model":"34401A","input_name":"value","sub_path":"","converter":"","readback":"Get_Resolution_Nplcycles","target":"APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write","params":{}}}
+APK.audio/System/Protocols/komand/monitor/in {"komand_handler":{"enable":true,"komand_type":"set","command":"Set_Resolution_Nplcycles","model":"34401A","input_name":"value","sub_path":"","converter":"","readback":"Get_Resolution_Nplcycles","target":"APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write","params":{}}}
+APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted {"value":1.0,"full_id":"APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted"}
+APK.audio/System/Protocols/komand/monitor/in {"value":1.0,"full_id":"APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted"}
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"SET Set_Resolution_Nplcycles -> RESistance:NPLCycles 1  →  DMM/34401A/Dev0","source":"komand","ts":1788105065.9281728}
+APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write RESistance:NPLCycles 1
+APK.audio/System/Protocols/komand/monitor/out RESistance:NPLCycles 1
+APK.audio/System/Protocols/komand/Activity {"servername":"APK-Shop","root":"APK.audio/System","topic":"APK.audio/System/Protocols/komand/Activity","level":"ok","message":"NAB Get_Resolution_Nplcycles -> RESistance:NPLCycles?  →  DMM/34401A/Dev0","source":"komand","ts":1788105065.9282277}
+APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write RESistance:NPLCycles?
+APK.audio/System/Protocols/komand/monitor/out RESistance:NPLCycles?
+APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Reply {"command":"RESistance:NPLCycles?","raw":"+1.00000000E+00","correlation_id":"APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted"}
+APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Reading/Get_Resolution_Nplcycles {"schemaVersion":1,"value":"+1.00000000E+00","origin":"visa:34401A"}

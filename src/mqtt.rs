@@ -1,0 +1,674 @@
+// Part of the APK.audio project — http://APK.audio — made by Anthony Kuzub
+// MIT Licence. Free, for everyone, for ever. Full text in LICENSE at the root.
+//! The agent's broker session and event loop: subscribe, remember, dispatch.
+//!
+//! Owns the connection — heartbeat, Last Will, the `APK.audio/Gui/#` and reply
+//! subscriptions — and the two caches that make a press actionable: the
+//! `komand_handler` on each `/config` topic, and the last value seen on every
+//! GUI topic, where a command's argument widgets keep the numbers it needs.
+//!
+//! A RETAINED publish is state and MUST NOT fire a command: the GUI publishes
+//! control values retained, so a reconnect replays them all and would re-send
+//! whatever each panel was last set to, `*RST` included. A momentary control
+//! reports both edges, so DO and NAB act on the truthy one only — SET and RIG
+//! must not, `false` being a legitimate value to send there.
+//!
+//! A reply is attributed by matching its SCPI back to a template before it is
+//! split, then published RETAINED: a reading is state, not an event.
+
+use crate::config::Config;
+use crate::verbs;
+use crate::repository::KomandRepository;
+use log::error;
+use rumqttc::{AsyncClient, MqttOptions, QoS, Event, Incoming};
+use std::time::Duration;
+use std::sync::Arc;
+use std::collections::HashMap;
+use apkaudio_contracts::topics::MQTT_DEFAULT_PORT;
+
+/// Is this GUI value a press, rather than the release that follows it?
+///
+/// Mirrors the orchestrator's rule for its own Rescan/Clear triggers, so the
+/// whole system agrees on what counts as "the button was pressed".
+pub(crate) fn is_truthy_trigger(v: &serde_json::Value) -> bool {
+    match v {
+        serde_json::Value::Bool(b) => *b,
+        serde_json::Value::Number(n) => n.as_f64().unwrap_or(0.0) != 0.0,
+        serde_json::Value::String(s) => {
+            s == "1" || s.eq_ignore_ascii_case("true") || s.eq_ignore_ascii_case("on")
+        }
+        _ => false,
+    }
+}
+
+/// One time-of-day write, on the path every other press on that control takes.
+///
+/// The value goes in as the control's OWN quantity — kHz for a frequency input,
+/// because that is what the eighteen constant presets beside it publish and what
+/// `khz_to_hz` expects; an SCPI function name for a shape input. Arming changes
+/// where the value comes from, never how it travels.
+///
+/// A control whose input the clock does not know is never armed (see the arming
+/// branch), so the `unwrap_or_default` below is unreachable rather than lenient.
+pub(crate) async fn send_time_of_day(
+    client: &AsyncClient,
+    config: &Config,
+    repo: &KomandRepository,
+    clock: &crate::time_of_day::Clock,
+    incoming: &crate::models::IncomingMessage,
+    with_readback: bool,
+) {
+    let mut message = incoming.clone();
+    if let Some(handler) = message.komand_handler.as_mut() {
+        if !with_readback {
+            handler.readback.clear();
+        }
+    }
+    let input = incoming.komand_handler.as_ref()
+        .map(|h| h.input_name.clone())
+        .unwrap_or_default();
+    let spoken = clock.value_for_input(&input).unwrap_or_default();
+    if let Some(obj) = message.extra.as_object_mut() {
+        obj.insert("value".to_string(), serde_json::Value::String(spoken));
+    }
+    verbs::set::handle(client, config, &message, repo).await;
+}
+
+pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> Result<(), Box<dyn std::error::Error>> {
+    let client_id = format!("apkaudio-komand-agent-{}", std::process::id());
+    let host = std::env::var("MQTT_HOST").unwrap_or_else(|_| "localhost".to_string());
+    let port = std::env::var("MQTT_PORT").ok().and_then(|p| p.parse::<u16>().ok()).unwrap_or(MQTT_DEFAULT_PORT);
+    let mut mqttoptions = MqttOptions::new(client_id, &host, port);
+    mqttoptions.set_keep_alive(Duration::from_secs(5));
+    if let Some((username, password)) = apkaudio_contracts::broker_auth::credentials() {
+        mqttoptions.set_credentials(username, password);
+    }
+    // Increase max packet size to 256MB to handle massive APK.audio GUI retained JSON payloads
+    mqttoptions.set_max_packet_size(256 * 1024 * 1024, 256 * 1024 * 1024);
+
+    // v41 AgentHeartbeat (contracts H1/H2): retained beat + Last Will at
+    // APK.audio/System/Agents/komand, typed by apkaudio-contracts — a broker kill
+    // of this agent flips the retained status to "offline" automatically.
+    let connected_at = apkaudio_contracts::time::from_unix_seconds(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0),
+    );
+    // The rev is in the WILL, not only on the online beat below — the will is
+    // what the broker publishes over the retained beat when this agent dies,
+    // and it was the one document that could not say which code died.
+    // PLAN-856.03.
+    let (hb_topic, lwt_payload) = apkaudio_contracts::heartbeat::heartbeat_lwt(
+        "komand",
+        &connected_at,
+        None,
+        Some(env!("CARGO_PKG_VERSION")),
+    )?;
+    mqttoptions.set_last_will(rumqttc::LastWill::new(
+        &hb_topic,
+        serde_json::to_vec(&lwt_payload)?,
+        QoS::AtLeastOnce,
+        true,
+    ));
+
+    let (client, mut eventloop) = AsyncClient::new(mqttoptions, 1024);
+
+    let mut online_beat = lwt_payload.clone();
+    online_beat.status = apkaudio_contracts::heartbeat::AgentHeartbeatStatus::Online;
+    online_beat.pid = Some(std::process::id() as i64);
+    client
+        .publish(&hb_topic, QoS::AtLeastOnce, true, serde_json::to_vec(&online_beat)?)
+        .await?;
+    eprintln!("   💓 [KOMAND AGENT] AgentHeartbeat online (retained) at {} — LWT registered", hb_topic);
+
+    // THE BEAT, and not just the birth announcement.
+    //
+    // The publish above ran once, at connect, and for a long time it was the
+    // whole of this agent's liveness. That is not a heartbeat: it is retained,
+    // so the broker went on answering every new subscriber with
+    // `status: "online"` and a `lastBeat` frozen at connect time, whether this
+    // process was running, wedged, or killed a day earlier. The only other
+    // value the topic could ever carry was the Will, which meant the topic had
+    // exactly two states and neither of them tracked the process.
+    //
+    // Measured 2026-08-30 (PLAN-161.02): this agent was running with no TCP
+    // socket at all while `APK.audio/System/Agents/komand` still carried a
+    // 20-minute-old document. The bus was not wrong -- it was answering a
+    // question nobody had asked it since connect.
+    //
+    // Same fix, same reasoning, as `orchestrator/src/beat.rs`, which was
+    // written for this defect and never ported here. The interval is the
+    // contract's, not a second number invented beside it: BEAT_INTERVAL_MS and
+    // STALE_AFTER_MS are one declared pair in apkaudio-contracts, so a reader's
+    // staleness window and this agent's beat rate cannot drift apart.
+    //
+    // A cloned client, because the event loop below owns the original and
+    // rumqttc only moves packets while that loop is polled -- the beat queues
+    // its publish and the loop is what actually sends it.
+    let beat_client = client.clone();
+    let beat_topic = hb_topic.clone();
+    let mut beat = online_beat.clone();
+    tokio::spawn(async move {
+        let interval =
+            Duration::from_millis(apkaudio_contracts::heartbeat::BEAT_INTERVAL_MS);
+        loop {
+            tokio::time::sleep(interval).await;
+            let now = apkaudio_contracts::time::from_unix_seconds(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|elapsed| elapsed.as_secs_f64())
+                    .unwrap_or(0.0),
+            );
+            if let Ok(stamp) = now.parse() {
+                beat.last_beat = stamp;
+            }
+            match serde_json::to_vec(&beat) {
+                // Failure here is a broker that is down or reconnecting, which
+                // the event loop below is already reporting. Beating at it
+                // anyway is deliberate: the loop reconnects, and the next beat
+                // is what tells the bus this agent came back.
+                Ok(bytes) => {
+                    let _ = beat_client
+                        .publish(&beat_topic, QoS::AtLeastOnce, true, bytes)
+                        .await;
+                }
+                Err(e) => error!("AgentHeartbeat serialise failed: {e:?}"),
+            }
+        }
+    });
+    eprintln!(
+        "   💓 [KOMAND AGENT] beating every {}ms at {}",
+        apkaudio_contracts::heartbeat::BEAT_INTERVAL_MS,
+        hb_topic
+    );
+
+    let listen_topic = "APK.audio/Gui/#";
+    eprintln!("   📡 [KOMAND AGENT] Subscribing to listen topic: {}", listen_topic);
+    client.subscribe(listen_topic, QoS::AtMostOnce).await?;
+
+    // Instrument replies, so they can be published as named readings.
+    // See readings.rs for why a reply must be attributed before it is split.
+    let reply_filter = "APK.audio/System/Protocols/visa/Device/+/+/+/Reply";
+    eprintln!("   📡 [KOMAND AGENT] Subscribing to instrument replies: {}", reply_filter);
+    client.subscribe(reply_filter, QoS::AtMostOnce).await?;
+
+    // THE AGENT'S OWN RECORD OF WHAT IT WAS DOING, subscribed to before
+    // anything can arm: the broker replays it retained on connect, which is the
+    // only moment a restarted agent can learn what it was following. Its own
+    // publishes come back here too, and `adopt` drops what is already armed so
+    // a reconnect cannot re-fire at an instrument.
+    let armed_ledger_topic = apkaudio_contracts::topics::komand_clock_armed();
+    eprintln!("   🕰️  [KOMAND AGENT] Subscribing to the armed-clock ledger: {}", armed_ledger_topic);
+    client.subscribe(&armed_ledger_topic, QoS::AtLeastOnce).await?;
+
+    // The bench's clock of record, for the TIME OF DAY preset — PLAN-458.01.
+    // One more topic on a session that already holds one, and the only
+    // subscriber `APK.audio/Time/Mark` has ever had.
+    eprintln!("   🕰️  [KOMAND AGENT] Subscribing to the time signal: {}", crate::time_of_day::MARK_TOPIC);
+    client.subscribe(crate::time_of_day::MARK_TOPIC, QoS::AtMostOnce).await?;
+
+    let mut topic_configs: HashMap<String, crate::models::KomandHandler> = HashMap::new();
+
+    let mut clock = crate::time_of_day::Clock::new(config.utc_offset_minutes);
+
+    // The generators currently reading the clock out loud, keyed by the GUI
+    // topic that armed them. One entry per instrument, so two generators can
+    // say the time at once and a third can stay on 1 kHz.
+    //
+    // IT IS WRITTEN DOWN NOW, and that is PLAN-736.01. This was a bare
+    // `HashMap` in this stack frame and nothing outlived the process: a KOMAND
+    // restart forgot every armed clock while every tick box stayed ticked, and
+    // the only symptom was a valid frequency that had stopped changing.
+    // `clock_ledger` publishes it retained on a topic of its own and reads it
+    // back at connect, so the retained-command refusal below does not have to
+    // move an inch to fix the forgetting.
+    let mut clocks = crate::clock_ledger::ClockLedger::new();
+
+    // Last value seen on every GUI topic.
+    //
+    // An authored command block is an actuator plus its arguments as SIBLING
+    // widgets — `.../Apply_Sine/Execute Command` next to `.../Apply_Sine/Input/freq`,
+    // `/amp`, `/offset`. Each publishes to its own topic, so the press that fires
+    // the command carries only its own `1`; the three numbers the SCPI needs are
+    // elsewhere on the bus. Caching them is what lets `APPLy:SINusoid <freq>, <amp>,
+    // <offset>` be filled from a single button press, which is how the templates
+    // were authored to work and why they have never worked.
+    //
+    // Cheap: this agent already subscribes to APK.audio/Gui/# for the configs.
+    let mut topic_values: HashMap<String, serde_json::Value> = HashMap::new();
+
+    // THE TICK, and why it is not the mark.
+    //
+    // The Time Signal publishes one mark per scheduling pass and stops dead
+    // when its browser tab is closed. A generator driven by arrivals would
+    // freeze at whatever second that happened on and go on emitting it, which
+    // is a clock that is wrong and looks right — the one failure mode a
+    // reference must not have. So the mark disciplines and this drives.
+    //
+    // `Skip`, not `Burst`: a tick missed while an instrument was being written
+    // to is a second that has already passed, and catching up would send a
+    // queue of stale times as fast as GPIB would take them.
+    let mut ticker = tokio::time::interval(Duration::from_secs(1));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    // WHEN THE RESTORE DECIDES. `Some` from the moment a ledger is adopted
+    // until the intents in it have been settled once; `None` at every other
+    // time, so this branch cannot spin. A retained tick box arriving inside the
+    // window is simply cached like every other GUI value and read when the
+    // window closes.
+    //
+    // ARMED AT CONNECT AND NOT ONLY BY A LEDGER, which is PLAN-810.01. It used
+    // to open only when the retained ledger arrived carrying at least one arm —
+    // so on the bench where the operator TICKED A BOX WHILE THIS AGENT WAS DOWN
+    // there was no ledger to open it, the boxes sat retained and unread, and
+    // nothing ever arms. That is the reported defect's own face reached from
+    // the other side: a ticked box over a generator emitting a valid frequency
+    // that has stopped changing. The window now opens once on every start, and
+    // a ledger arriving inside it still pushes it out.
+    let mut settle_at: Option<tokio::time::Instant> =
+        Some(tokio::time::Instant::now() + crate::clock_ledger::RESTORE_SETTLE);
+
+    loop {
+        let event = tokio::select! {
+            // The retained flood has landed. Decide every restored arm once,
+            // against a complete view of the tick boxes.
+            _ = tokio::time::sleep_until(settle_at.unwrap_or_else(tokio::time::Instant::now)),
+                if settle_at.is_some() =>
+            {
+                settle_at = None;
+                // THE BOXES THE LEDGER CANNOT KNOW ABOUT. A tick made while
+                // this process was down published its arming word at nobody —
+                // the word cannot be retained, which is the refusal below — so
+                // the only surviving evidence is the retained box itself and
+                // the retained `/config` beside it. Taken here, once, on the
+                // same settled view of the flood the veto is decided on.
+                let from_boxes = clocks.adopt_ticked_boxes(&topic_configs, &topic_values);
+                if from_boxes > 0 {
+                    eprintln!("   🕰️  [KOMAND TIME] {} control(s) have a tick box set and no ledger \
+                               entry — they were ticked while this agent was not running",
+                              from_boxes);
+                }
+                if crate::clock_ledger::restore_armed_clocks(&client, &config, &repo, &clock, &mut clocks,
+                                        &topic_configs, &topic_values).await {
+                    crate::clock_ledger::publish_armed_ledger(&client, &clocks).await;
+                }
+                if clocks.pending_count() > 0 {
+                    eprintln!("   🕰️  [KOMAND TIME] {} restored arm(s) name a control no panel has \
+                               declared yet — held until one does",
+                              clocks.pending_count());
+                }
+                continue;
+            }
+            // Only while something is armed — an idle agent has no business
+            // waking once a second.
+            _ = ticker.tick(), if !clocks.is_idle() => {
+                for msg in clocks.due(clock.micro_hz()) {
+                    send_time_of_day(&client, &config, &repo, &clock, &msg, false).await;
+                }
+                continue;
+            }
+            ev = eventloop.poll() => ev,
+        };
+        match event {
+            Ok(Event::Incoming(Incoming::Publish(p))) => {
+                if p.topic == config.topic_ignore {
+                    continue;
+                }
+
+                let payload = String::from_utf8_lossy(&p.payload);
+                let payload_str = payload.to_string();
+
+                // The time signal, and nothing else this agent does. Read
+                // before the retained guard below, because this one IS state:
+                // the mark is published retained on purpose, and the field
+                // taken off it is a measured offset rather than an instant.
+                if p.topic == crate::time_of_day::MARK_TOPIC {
+                    if clock.ingest_mark(&payload_str) {
+                        eprintln!("   🕰️  [KOMAND TIME] discipline moved on mark {} — official clock is {}",
+                                  clock.marks(),
+                                  if clock.measured() { "measured against NRC" } else { "this host's own, unmeasured" });
+                    }
+                    continue;
+                }
+
+                // THE ARMED LEDGER, and like the mark above it is read BEFORE
+                // the retained guard because this one IS state — it is written
+                // retained on purpose, by this agent, and carries no command.
+                // Nothing here fires: it hands intents to `restore_armed_clocks`,
+                // which asks the operator's tick boxes before putting anything
+                // back on an instrument. PLAN-736.01.
+                if p.topic == armed_ledger_topic {
+                    let arms = apkaudio_contracts::komand_clock::ArmedLedger::read(&p.payload);
+                    let taken = clocks.adopt(arms);
+                    if taken > 0 {
+                        // NOT RESOLVED HERE. The tick boxes that get a veto are
+                        // retained too and are still arriving; deciding on a
+                        // half-delivered view of them is a coin toss. See
+                        // RESTORE_SETTLE.
+                        eprintln!("   🕰️  [KOMAND TIME] the ledger names {} control(s) that were \
+                                   following the clock — settling for {}s before re-arming",
+                                  taken, crate::clock_ledger::RESTORE_SETTLE.as_secs());
+                        settle_at = Some(tokio::time::Instant::now()
+                            + crate::clock_ledger::RESTORE_SETTLE);
+                    }
+                    continue;
+                }
+
+                // An instrument answered. Attribute it, split it, and publish
+                // each value under its own name so listeners can bind by name
+                // instead of counting separators.
+                if p.topic.ends_with("/Reply") {
+                    if let Ok(env) = serde_json::from_str::<serde_json::Value>(&payload_str) {
+                        let scpi = env.get("command").and_then(|v| v.as_str()).unwrap_or("");
+                        let raw = env.get("raw").and_then(|v| v.as_str()).unwrap_or("");
+                        if let Some((base, model)) = crate::readings::device_base_and_model(&p.topic) {
+                            match repo.command_for_scpi(&model, scpi) {
+                                Some(cmd_name) => {
+                                    let cmd_name = cmd_name.to_string();
+                                    let found = crate::readings::decompose(&repo, &model, &cmd_name, raw);
+                                    if found.is_empty() {
+                                        eprintln!("   ⚠️ [KOMAND READING] {model}/{cmd_name} declares no reply shape — nothing published");
+                                    }
+                                    for r in found {
+                                        let topic = crate::readings::reading_topic(&base, &cmd_name, &r.name);
+                                        let mut doc = serde_json::json!({
+                                            "schemaVersion": 1,
+                                            "value": r.value,
+                                            "origin": format!("visa:{model}"),
+                                        });
+                                        if let Some(u) = &r.unit {
+                                            doc["unit"] = serde_json::Value::String(u.clone());
+                                        }
+                                        // RETAINED: a reading is state. A panel
+                                        // opened an hour later must find the
+                                        // instrument's last answer waiting for
+                                        // it rather than a blank control.
+                                        let _ = client
+                                            .publish(&topic, QoS::AtMostOnce, true, doc.to_string().as_bytes())
+                                            .await;
+                                        eprintln!("   📥 [KOMAND READING] {} = {}{}", topic, r.value,
+                                                  r.unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default());
+                                    }
+                                }
+                                None => eprintln!("   ⚠️ [KOMAND READING] no command in {model} matches reply to: {scpi}"),
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // Dumps the WHOLE config payload for every handler-bearing
+                // topic. That is ~150 multi-line messages at boot, which buries
+                // the RX CONFIG / Cached lines below that actually say what KOMAND
+                // learned. Left in place, commented, because it is the first
+                // thing you want back when a handler is not being picked up.
+                //
+                // if payload_str.contains("komand_handler") {
+                //     eprintln!("   🐛 [KOMAND DEBUG] Raw payload with komand_handler on {}: {}", p.topic, payload_str);
+                // }
+
+                // 1. Publish incoming command to monitor
+                let monitor_in = format!("{}/monitor/in", config.topic);
+                let client_clone = client.clone();
+                let payload_clone = payload.to_string();
+                tokio::spawn(async move {
+                    let _ = client_clone.publish(&monitor_in, QoS::AtMostOnce, false, payload_clone.as_bytes()).await;
+                });
+
+                // 2. Deserialize payload
+                let json_val: Result<serde_json::Value, _> = serde_json::from_str(&payload);
+                
+                if let Ok(parsed_json) = json_val {
+                    // Protocol Translation Logic
+                    if p.topic.ends_with("/config") {
+                        if let Some(komand_val) = parsed_json.get("komand_handler") {
+                            match serde_json::from_value::<crate::models::KomandHandler>(komand_val.clone()) {
+                                Ok(komand) => {
+                                    let base_topic = p.topic.trim_end_matches("/config").to_string();
+                                    eprintln!("   📡 [KOMAND MQTT] ⮜ RX CONFIG: {}", p.topic);
+                                    eprintln!("   💾 [KOMAND TRANSLATOR] Cached komand_handler for topic: {}", base_topic);
+                                    topic_configs.insert(base_topic, komand);
+                                    // A panel opening is how an intent with no
+                                    // snapshot finally learns its instrument.
+                                    // Only once the settle has passed: before
+                                    // that the timer below owns the decision,
+                                    // and running it twice would race it.
+                                    if settle_at.is_none() && clocks.pending_count() > 0
+                                        && crate::clock_ledger::restore_armed_clocks(&client, &config, &repo, &clock,
+                                                                &mut clocks, &topic_configs,
+                                                                &topic_values).await
+                                    {
+                                        crate::clock_ledger::publish_armed_ledger(&client, &clocks).await;
+                                    }
+                                }
+                                Err(e) => {
+                                    eprintln!("   ❌ [KOMAND TRANSLATOR] Failed to parse komand_handler on {}: {}", p.topic, e);
+                                }
+                            }
+                        }
+                    } else {
+                        // Remember every GUI value, command-bound or not — an argument
+                        // widget carries no komand_handler of its own, so this is the only
+                        // place its value is ever seen. Unwrapped: the GUI envelope is
+                        // {value: X, full_id: …}, and a placeholder wants X.
+                        {
+                            let stored = parsed_json.get("value").cloned()
+                                .unwrap_or_else(|| parsed_json.clone());
+                            topic_values.insert(p.topic.to_string(), stored);
+                        }
+
+
+                        // Execution Payload
+                        if let Some(komand) = topic_configs.get(&p.topic) {
+                            // A RETAINED value is state, not a command.
+                            //
+                            // The GUI publishes control values retained by
+                            // default, so every one of them is replayed to this
+                            // agent on connect. Acting on that replay means a
+                            // reconnect re-fires whatever each panel was last
+                            // set to — including, now that instruments have a
+                            // Setup page, a `*RST` at every discovered
+                            // instrument simply because KOMAND restarted. The
+                            // orchestrator applies the same rule to its Rescan
+                            // and Clear triggers, and for the same reason.
+                            if p.retain {
+                                eprintln!("   ⏭️  [KOMAND] retained replay on {} — state, not a command; not firing '{}'",
+                                          p.topic, komand.command);
+                                continue;
+                            }
+                            // A momentary control reports BOTH edges: true on
+                            // press, false on release. That is what a button
+                            // physically does, and the GUI is right to say so —
+                            // but a DO or a NAB carries no widget value, so both
+                            // edges look identical here and the command would run
+                            // twice per press, once on the way down and once on
+                            // the way up.
+                            //
+                            // Only the truthy edge is a trigger. SET and RIG are
+                            // untouched: there the value IS the payload, and
+                            // `false` is a legitimate thing to send.
+                            let verb = komand.komand_type.to_lowercase();
+                            if matches!(verb.as_str(), "do" | "nab") {
+                                if let Some(v) = parsed_json.get("value") {
+                                    if !is_truthy_trigger(v) {
+                                        continue;
+                                    }
+                                }
+                            }
+                            eprintln!("   📡 [KOMAND MQTT] ⮜ RX EXECUTE: {} -> {}", p.topic, payload);
+                            
+                            if !komand.enable {
+                                eprintln!("   ⚠️ [KOMAND] komand_handler is disabled for command '{}'. Skipping.", komand.command);
+                                continue;
+                            }
+
+                            // The model is no longer guessed from the topic path: generated
+                            // instrument panels carry it in the komand_handler itself, stamped
+                            // from the device that was actually discovered. Hand-authored
+                            // panels still carry none, and verbs fall back to get_scpi()'s
+                            // search-all-models behaviour as before.
+                            let model_str: Option<String> = komand.model.clone();
+
+                            // Fold the sibling `Input/*` widgets into the payload, so a
+                            // verb sees {value: 1, freq: 1000, amp: 2, offset: 0} and can
+                            // fill every placeholder. Existing keys win: a widget that
+                            // published a compound value of its own is more specific than
+                            // its neighbours.
+                            let mut parsed_json = parsed_json;
+                            if let Some(base) = p.topic.rsplit_once('/').map(|(b, _)| b) {
+                                let prefix = format!("{base}/Input/");
+                                let siblings: Vec<(String, serde_json::Value)> = topic_values
+                                    .iter()
+                                    .filter(|(t, _)| t.starts_with(&prefix))
+                                    .filter_map(|(t, v)| {
+                                        t.strip_prefix(&prefix)
+                                            .filter(|leaf| !leaf.contains('/'))
+                                            .map(|leaf| (leaf.to_string(), v.clone()))
+                                    })
+                                    .collect();
+                                if let Some(obj) = parsed_json.as_object_mut() {
+                                    for (name, value) in siblings {
+                                        obj.entry(name).or_insert(value);
+                                    }
+                                }
+                            }
+
+                            let msg = crate::models::IncomingMessage {
+                                handler: String::new(),
+                                komand_handler: Some(komand.clone()),
+                                model: model_str.clone(),
+                                device: model_str,
+                                // The control's address, taken from the packet
+                                // rather than from the payload — a refusal that
+                                // cannot name the control it is about leaves the
+                                // operator correlating prose against whatever
+                                // they last touched. PLAN-1113.01.
+                                source_topic: p.topic.to_string(),
+                                extra: parsed_json,
+                            };
+
+                            let komand_type = komand.komand_type.to_lowercase();
+
+                            // TIME OF DAY — the nineteenth preset, which is not
+                            // a frequency and must never reach `khz_to_hz`.
+                            //
+                            // Any OTHER value on a frequency control disarms:
+                            // the operator pressing 1 kHz, or moving the knob,
+                            // has said what they want the generator to emit, and
+                            // a mode that needs a second button to leave is a
+                            // mode somebody gets stuck in.
+                            if komand_type == "set" {
+                                let word = msg.extra.get("value").and_then(|v| v.as_str());
+                                match word.and_then(crate::time_of_day::read_arm) {
+                                    Some(crate::time_of_day::Arm::On(tier)) => {
+                                        // WHAT THE CLOCK WOULD SAY TO THIS INPUT,
+                                        // asked before arming rather than after.
+                                        // `tod` on an amplitude control is a
+                                        // control this agent has no answer for,
+                                        // and arming it anyway would put the time
+                                        // on the bench as VOLTS once a second.
+                                        let input = komand.input_name.clone();
+                                        if clock.value_for_input(&input).is_none() {
+                                            eprintln!("   🕰️  [KOMAND TIME] {} armed '{}' on input '{}' — \
+                                                       the clock has nothing to say to that input; refused",
+                                                      p.topic, tier.word(), input);
+                                            continue;
+                                        }
+                                        eprintln!("   🕰️  [KOMAND TIME] {} is now reading the clock out loud \
+                                                   every {} on '{}' (offset {} min, clock {})",
+                                                  p.topic, tier.word(), input, config.utc_offset_minutes,
+                                                  if clock.measured() { "measured" } else { "unmeasured" });
+                                        // The arming write carries its readback, so
+                                        // the panel gets one honest answer about
+                                        // what actually stuck. The ticks after it do
+                                        // not: a query per second per instrument
+                                        // doubles the traffic on a shared GPIB bus
+                                        // to confirm a number this agent computed.
+                                        send_time_of_day(&client, &config, &repo, &clock, &msg, true).await;
+                                        clocks.arm(&p.topic, tier, clock.micro_hz(), msg);
+                                        // WRITTEN DOWN AT THE MOMENT IT IS
+                                        // TRUE. The arming word itself cannot
+                                        // be retained — that is the refusal
+                                        // above — so this is the only record
+                                        // that survives the process.
+                                        crate::clock_ledger::publish_armed_ledger(&client, &clocks).await;
+                                        continue;
+                                    }
+                                    // DISARMED, AND NOTHING SENT. A checkbox has no
+                                    // other value to publish: unticking it would
+                                    // otherwise have to name a frequency, and the
+                                    // instrument would go there.
+                                    Some(crate::time_of_day::Arm::Off) => {
+                                        let dropped = clocks.disarm_same_input(&p.topic, &msg);
+                                        if !dropped.is_empty() {
+                                            report_disarm(&p.topic, &dropped);
+                                            crate::clock_ledger::publish_armed_ledger(&client, &clocks).await;
+                                        }
+                                        continue;
+                                    }
+                                    // Any OTHER value disarms too: the operator
+                                    // pressing 1 kHz, or moving the knob, has said
+                                    // what they want the generator to emit, and a
+                                    // mode that needs a second button to leave is a
+                                    // mode somebody gets stuck in. That write then
+                                    // goes on to be sent, which is the point of it.
+                                    None => {
+                                        // NOT `disarm(&p.topic)`. The press lands on the
+                                        // presets' own topic and the arm is on the tick
+                                        // boxes' — three widgets, one knob, three topics
+                                        // (PLAN-955.02). Keyed by the topic, this dropped
+                                        // an arm that was never there and left the clock
+                                        // writing over the number the operator had just
+                                        // asked for, once a second, for ever.
+                                        let dropped = clocks.disarm_same_input(&p.topic, &msg);
+                                        if !dropped.is_empty() {
+                                            report_disarm(&p.topic, &dropped);
+                                            crate::clock_ledger::publish_armed_ledger(&client, &clocks).await;
+                                        }
+                                    }
+                                }
+                            }
+
+                            match komand_type.as_str() {
+                                "set" => verbs::set::handle(&client, &config, &msg, &repo).await,
+                                "rig" => verbs::rig::handle(&client, &config, &msg, &repo).await,
+                                "nab" => verbs::nab::handle(&client, &config, &msg, &repo).await,
+                                "do"  => verbs::do_cmd::handle(&client, &config, &msg, &repo).await,
+                                other => eprintln!("   ⚠️ [KOMAND] Unknown komand_type: {}", other),
+                            }
+                        }
+                    }
+                }
+            }
+
+            Ok(Event::Incoming(Incoming::ConnAck(_))) => {
+                eprintln!("   ✅ [KOMAND AGENT] Connected successfully to the MQTT broker.");
+            }
+            Ok(_) => {} // Ignore other MQTT events
+            Err(e) => {
+                error!("MQTT Connection error: {:?}", e);
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        }
+    }
+}
+
+/// Say what a disarm actually dropped, one line per topic.
+///
+/// The topic the write landed on is not necessarily the topic that was armed —
+/// three widgets over one knob is the ordinary case on a generator panel — so
+/// the line has to name both, or a bench log reads as though a control the
+/// operator never touched stopped on its own. PLAN-955.02.
+fn report_disarm(pressed: &str, dropped: &[String]) {
+    for topic in dropped {
+        if topic == pressed {
+            eprintln!("   🕰️  [KOMAND TIME] {topic} has stopped telling the time");
+        } else {
+            eprintln!(
+                "   🕰️  [KOMAND TIME] {topic} has stopped telling the time — the write that \
+                 stopped it arrived on {pressed}, a sibling widget driving the same instrument \
+                 input (PLAN-955.02)"
+            );
+        }
+    }
+}

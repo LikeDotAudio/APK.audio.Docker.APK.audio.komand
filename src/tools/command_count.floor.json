@@ -1,0 +1,31 @@
+{
+  "_comment": [
+    "FLOORS, NOT COUNTS. `no_model_may_lose_commands` in validate.rs fails when a",
+    "model's `.komand` table answers to fewer commands than the number here. A rise",
+    "is free and this file is not rewritten for it; a fall is the ten hand-authored",
+    "commands that went missing in a multi-step edit pass and were invisible in the",
+    "diff, which is why `check-tables` was commissioned at all.",
+    "Worded the way a struck_minimum is worded: the number is the least this table",
+    "has ever been known to hold, and lowering one is a decision taken in a plan.",
+    "Recorded 2026-09-10, PLAN-552.03, from `check-tables --snapshot`."
+  ],
+  "total": 3771,
+  "models": {
+    "3235": 9,
+    "33210A": 258,
+    "33220A": 262,
+    "34401A": 163,
+    "4263A": 43,
+    "54641D": 452,
+    "6060B": 129,
+    "66101A": 191,
+    "66102A": 193,
+    "66103A": 193,
+    "66104A": 196,
+    "DS1104Z": 777,
+    "HPE4411A": 28,
+    "N9340B": 239,
+    "N9342CN": 28,
+    "Porta_one": 610
+  }
+}

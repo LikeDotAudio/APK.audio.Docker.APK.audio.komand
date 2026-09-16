@@ -1,0 +1,88 @@
+# OS.komandLabel() over 31 captured monitor messages
+# inbound rendered as a command name : 7
+# inbound fell back to RAW TEXT      : 14
+
+--- IN  x2
+    payload : {"komand_handler":{"enable":true,"komand_type":"set","command":"Set_Integration_NPLC","model":"34401A","input_name":"nplc","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+    name    : "Set_Integration_NPLC"
+    note    : "set · nplc"
+--- IN  x1   ⚠️ RAW-TEXT FALLBACK
+    payload : {"value":10,"full_id":"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC"}
+    name    : "{\"value\":10,\"full_id\":\"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC\"}"
+    note    : ""
+--- OUT  x1
+    payload : :SENSe:VOLTage:DC:NPLC 10
+    name    : ":SENSe:VOLTage:DC:NPLC 10"
+    note    : ""
+--- IN  x1
+    payload : {"komand_handler":{"enable":true,"komand_type":"do","command":"Clear_Status","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+    name    : "Clear_Status"
+    note    : "do"
+--- IN  x6   ⚠️ RAW-TEXT FALLBACK
+    payload : {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+    name    : "{\"value\":true,\"full_id\":\"APK.audio/Gui/Komands/DMM/Clear_Status\"}"
+    note    : ""
+--- OUT  x4
+    payload : *CLS
+    name    : "*CLS"
+    note    : ""
+--- IN  x1
+    payload : {"komand_handler":{"enable":true,"komand_type":"nab","command":"Fetch_Existing","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+    name    : "Fetch_Existing"
+    note    : "nab"
+--- OUT  x1
+    payload : :FETCh?
+    name    : ":FETCh?"
+    note    : ""
+--- IN  x1
+    payload : {"komand_handler":{"enable":true,"komand_type":"rig","command":"Config_DC_Volts","model":"34401A","input_name":"range","sub_path":"","converter":"","readback":"","target":"","params":{"resolution":"MAX"}}}
+    name    : "Config_DC_Volts"
+    note    : "rig · range"
+--- IN  x1   ⚠️ RAW-TEXT FALLBACK
+    payload : {"value":"10","full_id":"APK.audio/Gui/Komands/DMM/Config_DC_Volts"}
+    name    : "{\"value\":\"10\",\"full_id\":\"APK.audio/Gui/Komands/DMM/Config_DC_Volts\"}"
+    note    : ""
+--- OUT  x1
+    payload : :CONFigure:VOLTage:DC 10,MAX
+    name    : ":CONFigure:VOLTage:DC 10,MAX"
+    note    : ""
+--- IN  x1   ⚠️ RAW-TEXT FALLBACK
+    payload : {"value":false,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+    name    : "{\"value\":false,\"full_id\":\"APK.audio/Gui/Komands/DMM/Clear_Status\"}"
+    note    : ""
+--- IN  x1   ⚠️ RAW-TEXT FALLBACK
+    payload : (null)
+    name    : "(null)"
+    note    : ""
+--- IN  x1   ⚠️ RAW-TEXT FALLBACK
+    payload : {"value":"MIN","full_id":"APK.audio/Gui/Komands/DMM/Config_DC_Volts/Input/resolution"}
+    name    : "{\"value\":\"MIN\",\"full_id\":\"APK.audio/Gui/Komands/DMM/Config_DC_Volts/Input/resolution\"}"
+    note    : ""
+--- IN  x1
+    payload : {"komand_handler":{"enable":true,"komand_type":"do","command":"Not_A_Real_Command","model":"34401A","input_name":"","sub_path":"","converter":"","readback":"","target":"","params":{}}}
+    name    : "Not_A_Real_Command"
+    note    : "do"
+--- IN  x2   ⚠️ RAW-TEXT FALLBACK
+    payload : {"value":1.0,"full_id":"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted"}
+    name    : "{\"value\":1.0,\"full_id\":\"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted\"}"
+    note    : ""
+--- OUT  x1
+    payload : :SENSe:VOLTage:DC:NPLC 1
+    name    : ":SENSe:VOLTage:DC:NPLC 1"
+    note    : ""
+--- IN  x1   ⚠️ RAW-TEXT FALLBACK
+    payload : 10
+    name    : "10"
+    note    : ""
+--- IN  x1
+    payload : {"komand_handler":{"enable":true,"komand_type":"set","command":"Set_Resolution_Nplcycles","model":"34401A","input_name":"value","sub_path":"","converter":"","readback":"Get_Resolution_Nplcycles","target":"APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write","params":{}}}
+    name    : "Set_Resolution_Nplcycles"
+    note    : "set · value"
+--- OUT  x1
+    payload : RESistance:NPLCycles 1
+    name    : "RESistance:NPLCycles 1"
+    note    : ""
+--- OUT  x1
+    payload : RESistance:NPLCycles?
+    name    : "RESistance:NPLCycles?"
+    note    : ""

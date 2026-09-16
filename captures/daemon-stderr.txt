@@ -1,0 +1,60 @@
+🚀 [AGENT] Launching Native KOMAND Agent...
+   🔍 [KOMAND REPO] Scanning KOMAND repository at: /home/anthony/Documents/GitProjects/APK.audio/APK:BareMetal/Instruments
+   ✅ [KOMAND REPO] Loaded 16 models and 3772 total command definitions.
+   💓 [KOMAND AGENT] AgentHeartbeat online (retained) at APK.audio/System/Agents/komand — LWT registered
+   📡 [KOMAND AGENT] Subscribing to listen topic: APK.audio/Gui/#
+   📡 [KOMAND AGENT] Subscribing to instrument replies: APK.audio/System/Protocols/visa/Device/+/+/+/Reply
+   ✅ [KOMAND AGENT] Connected successfully to the MQTT broker.
+   📡 [KOMAND MQTT] ⮜ RX CONFIG: APK.audio/Gui/Komands/DMM/Set_Integration_NPLC/config
+   💾 [KOMAND TRANSLATOR] Cached komand_handler for topic: APK.audio/Gui/Komands/DMM/Set_Integration_NPLC
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Set_Integration_NPLC -> {"value":10,"full_id":"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC"}
+   ⚙️ [KOMAND SET] Handling SET command: Set_Integration_NPLC
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): :SENSe:VOLTage:DC:NPLC 10
+   📡 [KOMAND MQTT] ⮜ RX CONFIG: APK.audio/Gui/Komands/DMM/Clear_Status/config
+   💾 [KOMAND TRANSLATOR] Cached komand_handler for topic: APK.audio/Gui/Komands/DMM/Clear_Status
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Clear_Status -> {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+   ⚙️ [KOMAND DO] Handling DO command: Clear_Status
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): *CLS
+   📡 [KOMAND MQTT] ⮜ RX CONFIG: APK.audio/Gui/Komands/DMM/Fetch_Existing/config
+   💾 [KOMAND TRANSLATOR] Cached komand_handler for topic: APK.audio/Gui/Komands/DMM/Fetch_Existing
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Fetch_Existing -> {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Fetch_Existing"}
+   📡 [KOMAND NAB] Handling command: Fetch_Existing
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): :FETCh?
+   📡 [KOMAND MQTT] ⮜ RX CONFIG: APK.audio/Gui/Komands/DMM/Config_DC_Volts/config
+   💾 [KOMAND TRANSLATOR] Cached komand_handler for topic: APK.audio/Gui/Komands/DMM/Config_DC_Volts
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Config_DC_Volts -> {"value":"10","full_id":"APK.audio/Gui/Komands/DMM/Config_DC_Volts"}
+   ⚙️ [KOMAND RIG] Handling RIG command: Config_DC_Volts
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): :CONFigure:VOLTage:DC 10,MAX
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Clear_Status -> {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+   ⚙️ [KOMAND DO] Handling DO command: Clear_Status
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): *CLS
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Clear_Status -> {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+   ⚙️ [KOMAND DO] Handling DO command: Clear_Status
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): *CLS
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Clear_Status -> {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Clear_Status"}
+   ⚙️ [KOMAND DO] Handling DO command: Clear_Status
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): *CLS
+   📡 [KOMAND MQTT] ⮜ RX CONFIG: APK.audio/Gui/Komands/DMM/Not_A_Real_Command/config
+   💾 [KOMAND TRANSLATOR] Cached komand_handler for topic: APK.audio/Gui/Komands/DMM/Not_A_Real_Command
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Not_A_Real_Command -> {"value":true,"full_id":"APK.audio/Gui/Komands/DMM/Not_A_Real_Command"}
+   ⚙️ [KOMAND DO] Handling DO command: Not_A_Real_Command
+   ❌ [KOMAND DO] Command 'Not_A_Real_Command' not found in KOMAND repository for model '34401A'!
+   📡 [KOMAND MQTT] ⮜ RX CONFIG: APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted/config
+   💾 [KOMAND TRANSLATOR] Cached komand_handler for topic: APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted -> {"value":1.0,"full_id":"APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted"}
+   ⚙️ [KOMAND SET] Handling SET command: Set_Integration_NPLC
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): :SENSe:VOLTage:DC:NPLC 1
+   🎯 [KOMAND MQTT] ⮞ SET -> APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write
+   ❌ [KOMAND READBACK] 'Get_Nplc' not found in KOMAND repository for model '34401A'!
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Set_Integration_NPLC -> 10
+   ⚙️ [KOMAND SET] Handling SET command: Set_Integration_NPLC
+   ❌ [KOMAND SET] 'Set_Integration_NPLC' needs ["nplc"], and the payload plus sibling Input widgets supplied none of it — not sending a half-built command
+   📡 [KOMAND MQTT] ⮜ RX CONFIG: APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted/config
+   💾 [KOMAND TRANSLATOR] Cached komand_handler for topic: APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted
+   📡 [KOMAND MQTT] ⮜ RX EXECUTE: APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted -> {"value":1.0,"full_id":"APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted"}
+   ⚙️ [KOMAND SET] Handling SET command: Set_Resolution_Nplcycles
+   📡 [KOMAND MQTT] ⮞ TX SCPI (Model: 34401A): RESistance:NPLCycles 1
+   🎯 [KOMAND MQTT] ⮞ SET -> APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write
+   🔄 [KOMAND READBACK] Get_Resolution_Nplcycles -> RESistance:NPLCycles?
+   🎯 [KOMAND MQTT] ⮞ NAB -> APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Write
+   📥 [KOMAND READING] APK.audio/System/Protocols/visa/Device/DMM/34401A/Dev0/Reading/Get_Resolution_Nplcycles = +1.00000000E+00
