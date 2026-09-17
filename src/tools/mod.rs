@@ -66,10 +66,20 @@ pub fn komand_root() -> Option<PathBuf> {
 ///
 /// The bare name wins, then the kinds in sorted order, so two trees beside each
 /// other resolve the same way on every bench rather than in `read_dir` order.
+///
+/// AND THE DATA STACK. The tree is its own repository since every stack became
+/// one — `<pod>/APK:data:INSTRUMENTS/SRC`, a SIBLING of this crate's stack — and
+/// no ancestor of `APK:audio:komand/` holds an `Instruments*` child any more, so
+/// the walk up found nothing and every subcommand answered "tree not found".
+/// Tried after the bare name, before the prefixed ones.
 fn instruments_tree_in(dir: &Path) -> Option<PathBuf> {
     let exact = dir.join("Instruments");
     if exact.is_dir() {
         return Some(exact);
+    }
+    let stack = dir.join("APK:data:INSTRUMENTS").join("SRC");
+    if stack.is_dir() {
+        return Some(stack);
     }
     let mut kinds: Vec<PathBuf> = std::fs::read_dir(dir)
         .ok()?
@@ -113,8 +123,16 @@ pub fn tree_file(komand: &Path, name: &str) -> PathBuf {
 /// apkaudio-komand/Komand` was three. Counting ancestors by a hard-coded depth is why
 /// this needed touching at all — it is kept because the alternative (searching
 /// upward for a marker file) is a bigger change than this move warrants.
+///
+/// `<root>/APK:PODS/POD:APK/APK:data:INSTRUMENTS/SRC` is four.
 pub fn repo_root(komand: &Path) -> PathBuf {
-    let depth = if komand.ends_with("Instruments") { 1 } else { 3 };
+    let depth = if komand.ends_with("Instruments") {
+        1
+    } else if komand.ends_with("APK:data:INSTRUMENTS/SRC") {
+        4
+    } else {
+        3
+    };
     komand.ancestors().nth(depth).unwrap_or(komand).to_path_buf()
 }
 

@@ -141,16 +141,11 @@ async fn main() {
 }
 
 /// Walk up from the current directory looking for the KOMAND definition tree.
+///
+/// The same walk the tools use, not a second copy of it: this one knew only the
+/// bare `Instruments`, so on a checkout — where the tree is the data stack
+/// `APK:data:INSTRUMENTS/SRC` beside this crate — the agent loaded zero
+/// definitions while every subcommand of the same binary found them.
 fn find_komand_tree() -> Option<String> {
-    let rel = std::path::Path::new("Instruments");
-    let mut dir = std::env::current_dir().ok()?;
-    loop {
-        let candidate = dir.join(rel);
-        if candidate.is_dir() {
-            return Some(candidate.to_string_lossy().into_owned());
-        }
-        if !dir.pop() {
-            return None;
-        }
-    }
+    tools::komand_root().map(|found| found.to_string_lossy().into_owned())
 }

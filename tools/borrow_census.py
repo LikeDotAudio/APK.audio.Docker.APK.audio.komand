@@ -3,7 +3,7 @@
 # MIT Licence. Free, for everyone, for ever. Full text in LICENSE at the root.
 """What each candidate donor rule would answer, counted over the real tree.
 
-    python3 tools/borrow_census.py "APK:PODS/APK:BareMetal/SRC/Instruments:VISA"
+    python3 tools/borrow_census.py "APK:PODS/POD:APK/APK:data:INSTRUMENTS/SRC"
 
 `KomandRepository::donor` hands a model that does not declare a command another
 model's spelling, whenever the surviving donors agree — and the only trace is one
