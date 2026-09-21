@@ -1,5 +1,5 @@
 # The KOMAND agent is its own back end — a standalone workspace, not a member of
-# the protocol-crate workspace rooted at APK:BareMetal/Cargo.toml over Protocol/.
+# the protocol-crate workspace rooted at BareMetal/Cargo.toml over Protocol/.
 # It is the definition plane (GUI intent -> vendor SCPI),
 # not a wire protocol, and Cargo requires members to live below their workspace
 # root, so moving it up here necessarily took it out of that workspace.
@@ -11,7 +11,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-apkaudio-contracts = { path = "../APK:BareMetal/SRC/contracts/rust" }
+apkaudio-contracts = { path = "../BareMetal/SRC/contracts/rust" }
 tokio = { version = "1", features = ["full"] }
 rumqttc = "0.24.0"
 serde = { version = "1.0", features = ["derive"] }
