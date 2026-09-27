@@ -78,6 +78,8 @@ use apkaudio_contracts::komand_clock::{ArmedLedger, ClockArm, Displaced};
 use std::collections::HashMap;
 
 mod instrument_input;
+#[cfg(test)]
+mod test_support;
 #[allow(unused_imports)]
 use instrument_input::*;
 
@@ -832,43 +834,7 @@ pub async fn restore_armed_clocks(
 mod tests {
     #![allow(unused_imports)]
     use super::*;
-
-    fn msg(word: &str) -> IncomingMessage {
-        IncomingMessage {
-            handler: String::new(),
-            komand_handler: None,
-            model: None,
-            device: None,
-            source_topic: String::new(),
-            extra: serde_json::json!({ "value": word }),
-        }
-    }
-
-    /// A write that names an instrument input, the way both panels' copies of
-    /// `Generator.json` do — identical handler, different GUI topic.
-    fn msg_for(word: &str, target: &str, command: &str, input: &str) -> IncomingMessage {
-        IncomingMessage {
-            komand_handler: Some(crate::models::KomandHandler {
-                enable: true,
-                komand_type: "set".to_string(),
-                sub_path: String::new(),
-                command: command.to_string(),
-                input_name: input.to_string(),
-                converter: String::new(),
-                readback: String::new(),
-                target: Some(target.to_string()),
-                model: Some("33500B".to_string()),
-                params: Default::default(),
-            }),
-            ..msg(word)
-        }
-    }
-
-    const GEN1: &str = "APK.audio/System/Protocols/visa/Device/GEN/33500B/Dev1/Write";
-    const INSTRUMENTS: &str =
-        "APK.audio/Gui/Gui_Frames/1_Instruments/left_100/3_Generator/33500B_Dev1/0_output/Time_Of_Day";
-    const CONSOLE: &str =
-        "APK.audio/Gui/Gui_Frames/7_Device_Consoles/33500B_Dev1/0_output/Time_Of_Day";
+    use crate::clock_ledger::test_support::*;
 
     /// THE PRESET IS ON A DIFFERENT TOPIC FROM THE TICK BOXES, AND ALWAYS WAS
     /// (PLAN-955.02). A generator panel draws the dial, the nineteen presets and
@@ -1099,25 +1065,6 @@ mod tests {
         assert_eq!(any_box_ticked("APK.audio/Gui/Gen1/Freq", deep), None);
     }
 
-    fn handler() -> crate::models::KomandHandler {
-        crate::models::KomandHandler {
-            enable: true,
-            komand_type: "set".to_string(),
-            sub_path: String::new(),
-            command: "Set_Frequency".to_string(),
-            input_name: "freq".to_string(),
-            converter: "khz_to_hz".to_string(),
-            readback: "Get_Frequency".to_string(),
-            target: None,
-            model: None,
-            params: Default::default(),
-        }
-    }
-
-    fn values(pairs: &[(&str, serde_json::Value)]) -> HashMap<String, serde_json::Value> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
-    }
-
     /// THE FINEST TICKED TIER WINS, which is `armFor`'s rule stated on this
     /// side. A control meant to move every second is not also standing still
     /// for an hour.
@@ -1168,16 +1115,6 @@ mod tests {
         // for: the boxes that made it are the boxes that judge it.
         assert_eq!(verdict("tod:1m", any_box_ticked("APK.audio/Gui/Gen1/Freq", v.iter())),
                    Restore::Rearm(Tier::Minute));
-    }
-
-    fn shape_handler() -> crate::models::KomandHandler {
-        crate::models::KomandHandler {
-            command: "Set_Function_Shape".to_string(),
-            input_name: "shape".to_string(),
-            converter: String::new(),
-            readback: "Get_Function_Shape".to_string(),
-            ..handler()
-        }
     }
 
     /// THE OTHER HALF OF THE SAME TICK BOX (PLAN-810.02). The waveform arm hangs
@@ -1502,18 +1439,7 @@ mod tests {
     /// says they are one knob.
     #[test]
     fn two_panels_ticked_boxes_adopt_one_intent_for_one_instrument_input() {
-        let handler = crate::models::KomandHandler {
-            enable: true,
-            komand_type: "set".to_string(),
-            sub_path: String::new(),
-            command: "Set_Frequency".to_string(),
-            input_name: "freq".to_string(),
-            converter: String::new(),
-            readback: String::new(),
-            target: Some(GEN1.to_string()),
-            model: Some("33500B".to_string()),
-            params: Default::default(),
-        };
+        let handler = gen1_handler();
         let configs = HashMap::from([
             (INSTRUMENTS.to_string(), handler.clone()),
             (CONSOLE.to_string(), handler),
@@ -1535,18 +1461,7 @@ mod tests {
     /// under its sibling's topic.
     #[test]
     fn a_ticked_box_on_the_other_panel_does_not_re_arm_a_live_instrument_input() {
-        let handler = crate::models::KomandHandler {
-            enable: true,
-            komand_type: "set".to_string(),
-            sub_path: String::new(),
-            command: "Set_Frequency".to_string(),
-            input_name: "freq".to_string(),
-            converter: String::new(),
-            readback: String::new(),
-            target: Some(GEN1.to_string()),
-            model: Some("33500B".to_string()),
-            params: Default::default(),
-        };
+        let handler = gen1_handler();
         let configs = HashMap::from([(CONSOLE.to_string(), handler)]);
         let values = HashMap::from([
             (format!("{CONSOLE}/Tick/hour"), serde_json::json!(true)),
