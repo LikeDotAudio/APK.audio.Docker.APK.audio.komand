@@ -136,6 +136,17 @@ pub fn repo_root(komand: &Path) -> PathBuf {
     komand.ancestors().nth(depth).unwrap_or(komand).to_path_buf()
 }
 
+/// A bench family's panel: `<templates>/INSTRUMENT:<Type>/gui/<Type>.json`, or
+/// the pre-prefix `<templates>/<Type>/<Type>.json` where that is what is on
+/// disk. The prefix is the FOLDER's only — `type_name` stays bare.
+pub fn family_template(templates: &Path, type_name: &str) -> PathBuf {
+    let prefixed = templates.join(format!("{}{type_name}", crate::repository::FAMILY_PREFIX));
+    if prefixed.is_dir() {
+        return prefixed.join("gui").join(format!("{type_name}.json"));
+    }
+    templates.join(type_name).join(format!("{type_name}.json"))
+}
+
 /// Every `<Model>.komand` table in the tree, sorted by path.
 ///
 /// Sorted because these tools generate files that are committed: an unstable

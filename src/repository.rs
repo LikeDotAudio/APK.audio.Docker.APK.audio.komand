@@ -22,6 +22,16 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use log::error;
 
+/// The folder prefix a bench family carries in the instrument library:
+/// `INSTRUMENTS/INSTRUMENT:Generator/33220A/33220A.komand`.
+pub const FAMILY_PREFIX: &str = "INSTRUMENT:";
+
+/// `INSTRUMENT:Generator` -> `Generator`; a bare folder name comes back as is.
+/// The prefix is the directory's only — the family everywhere it is data is bare.
+pub fn family_name(directory_name: &str) -> &str {
+    directory_name.strip_prefix(FAMILY_PREFIX).unwrap_or(directory_name)
+}
+
 /// One command: the SCPI template plus the verb whose bucket it was declared in.
 #[derive(Debug, Clone)]
 pub struct Command {
@@ -225,6 +235,8 @@ impl KomandRepository {
             .and_then(|rel| rel.components().next())
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
             .filter(|f| !f.starts_with('_'))
+            // `INSTRUMENT:Generator/` is the folder, `Generator` the family.
+            .map(|f| family_name(&f).to_string())
         {
             self.families.entry(table.model.clone()).or_insert(family);
         }

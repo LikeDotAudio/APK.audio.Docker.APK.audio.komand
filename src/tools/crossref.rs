@@ -177,7 +177,8 @@ fn komand_vocabulary(komand: &Path) -> BTreeMap<String, Vec<(String, String)>> {
 
 /// `[(widget_name, widget_type, has_handler)]` for a type's per-device panel.
 ///
-/// One file per type — `<Type>/<Type>.json`. The `<Type>_N.json` beside it is
+/// One file per type — `INSTRUMENT:<Type>/gui/<Type>.json` (see
+/// `super::family_template`). The `<Type>_N.json` beside it is
 /// deliberately not read: its widgets are the same controls again, repeated per
 /// member, and counting them would report a type's coverage twice.
 fn template_controls(templates: &Path, type_name: &str) -> Vec<(String, String, bool)> {
@@ -226,7 +227,7 @@ fn template_controls(templates: &Path, type_name: &str) -> Vec<(String, String, 
         }
     }
 
-    let path = templates.join(type_name).join(format!("{type_name}.json"));
+    let path = super::family_template(templates, type_name);
     if let Some(doc) = super::read_json(&path) {
         walk(&doc, None, &mut found, &mut seen);
     }
@@ -475,7 +476,14 @@ pub fn run(type_name: Option<String>, verbose: bool, emit: bool) -> i32 {
         println!("❌ KOMAND tree not found; set KOMAND_REPO_PATH");
         return 1;
     };
-    let templates = super::repo_root(&komand).join("Instruments");
+    // The panels live in the KOMAND tree itself since the library became one
+    // stack (`INSTRUMENTS/manifest.json` beside `INSTRUMENT:<Type>/`); the
+    // separate `Instruments/` beside the repository root is the older layout.
+    let templates = if komand.join("manifest.json").is_file() {
+        komand.clone()
+    } else {
+        super::repo_root(&komand).join("Instruments")
+    };
     let vocab = komand_vocabulary(&komand);
 
     // A type present in the manifest but missing from TYPE_MODELS is not
