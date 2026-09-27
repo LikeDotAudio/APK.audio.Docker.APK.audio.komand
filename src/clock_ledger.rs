@@ -81,10 +81,13 @@ mod instrument_input;
 #[cfg(test)]
 mod test_support;
 mod tick_boxes;
+mod verdict;
 #[allow(unused_imports)]
 use instrument_input::*;
 #[allow(unused_imports)]
 use tick_boxes::*;
+#[allow(unused_imports)]
+use verdict::*;
 
 /// How long to let the broker's retained replay land before deciding whether a
 /// restored arm is still wanted.
@@ -109,39 +112,6 @@ pub struct ArmedControl {
     tier: Tier,
     slot: i64,
     msg: IncomingMessage,
-}
-
-/// What to do with an arm read back off the bus.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Restore {
-    /// Re-arm it and put the clock back on the instrument.
-    Rearm(Tier),
-    /// The operator took this control off the clock while the agent was down.
-    /// Drop the intent, send nothing, and let the next ledger publish clear it.
-    Unticked,
-    /// A word this agent does not accept. The vocabulary moved under a ledger
-    /// an older build wrote; refusing is what `read_arm` already does to a
-    /// widget publishing a word the agent never learned.
-    UnknownWord,
-}
-
-/// The whole restore decision, as one pure function so it can be tested
-/// without a broker, a browser or an instrument.
-pub fn verdict(word: &str, boxes_ticked: Option<bool>) -> Restore {
-    match read_arm(word) {
-        Some(Arm::On(tier)) => match boxes_ticked {
-            // Boxes exist and every one of them is clear: the operator
-            // unticked while this agent was not listening.
-            Some(false) => Restore::Unticked,
-            // Ticked, or no boxes at all — nothing contradicts the ledger.
-            _ => Restore::Rearm(tier),
-        },
-        // `tod:off` in a ledger is a document that disagrees with itself: the
-        // agent only ever writes armed controls into it. Treated as unticked
-        // rather than as an error, which is the same outcome and no panic.
-        Some(Arm::Off) => Restore::Unticked,
-        None => Restore::UnknownWord,
-    }
 }
 
 /// The agent's live arming state plus whatever it read back off the bus and
@@ -911,41 +881,6 @@ mod tests {
         assert!(ledger.due(at + 1_000).is_empty(), "one second later is the same minute");
         assert_eq!(ledger.due(13_050_000_000).len(), 1, "13:50:00 is a new minute");
         assert!(ledger.due(13_050_001_000).is_empty(), "and it does not speak again for it");
-    }
-
-    /// The veto. The operator unticked while the agent was down; the arming
-    /// word went out non-retained and was lost; the ledger still says armed.
-    #[test]
-    fn every_box_clear_vetoes_the_restore() {
-        assert_eq!(verdict("tod:1s", Some(false)), Restore::Unticked);
-    }
-
-    #[test]
-    fn a_box_still_ticked_restores_the_arm() {
-        assert_eq!(verdict("tod:15m", Some(true)), Restore::Rearm(Tier::Quarter));
-    }
-
-    /// ABSENCE OF BOXES IS NOT A VETO. The nineteenth frequency preset arms
-    /// with a bare `tod` and publishes no tick box at all; reading that silence
-    /// as unticked would make the ledger useless to every panel but one.
-    #[test]
-    fn a_control_with_no_tick_boxes_is_restored_not_vetoed() {
-        assert_eq!(verdict("tod", None), Restore::Rearm(Tier::Second));
-    }
-
-    /// A word this build does not accept must be refused rather than guessed
-    /// at — the same answer `read_arm` gives a widget that publishes one.
-    #[test]
-    fn a_word_outside_the_vocabulary_is_refused() {
-        assert_eq!(verdict("tod:5m", Some(true)), Restore::UnknownWord);
-        assert_eq!(verdict("1000", Some(true)), Restore::UnknownWord);
-    }
-
-    /// `tod:off` in a ledger is a document disagreeing with itself — the agent
-    /// only ever writes armed controls into one. Not a panic, and not an arm.
-    #[test]
-    fn a_disarming_word_in_the_ledger_restores_nothing() {
-        assert_eq!(verdict("tod:off", None), Restore::Unticked);
     }
 
     /// THE WHOLE PLAN, AS A TEST. The operator ticked a box while the agent was
