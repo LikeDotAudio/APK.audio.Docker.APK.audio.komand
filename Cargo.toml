@@ -11,7 +11,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-apkaudio-contracts = { path = "../BareMetal/SRC/contracts/rust" }
+apkaudio-contracts = { path = "../NODE.BareMetal/SRC/contracts/rust" }
 tokio = { version = "1", features = ["full"] }
 rumqttc = "0.24.0"
 serde = { version = "1.0", features = ["derive"] }
