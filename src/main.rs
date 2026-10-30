@@ -10,7 +10,7 @@
 //! changing how anything starts the agent.
 //!
 //! The definition tree is never a hard-coded path: `KOMAND_REPO_PATH` wins,
-//! else walk up to `<dir>/Instruments`. The config path is relative, so the
+//! else walk up to the first directory holding `_komand/` (`tools::komand_root`). The config path is relative, so the
 //! agent reads the `config.ini` of wherever it was launched from.
 
 mod config;
@@ -144,7 +144,7 @@ async fn main() {
 ///
 /// The same walk the tools use, not a second copy of it: this one knew only the
 /// bare `Instruments`, so on a checkout — where the tree is the data stack
-/// `APK:data:INSTRUMENTS/SRC` beside this crate — the agent loaded zero
+/// beside this crate — the agent loaded zero
 /// definitions while every subcommand of the same binary found them.
 fn find_komand_tree() -> Option<String> {
     tools::komand_root().map(|found| found.to_string_lossy().into_owned())

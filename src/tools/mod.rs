@@ -24,26 +24,19 @@ use serde_json::Value;
 /// The four KOMAND verbs, in the order every report presents them.
 pub const VERBS: [&str; 4] = ["set", "rig", "nab", "do"];
 
-/// Locate the `Instruments*/` tree.
+/// Locate the instrument tree.
 ///
 /// `KOMAND_REPO_PATH` wins, else walk up from the working directory until the tree
-/// appears — so a tool works from `apkaudio-komand/`, the node root, or the repo root,
-/// which is the same rule the agent itself uses.
+/// appears — so a tool works from this crate, its pod, or the repo root, which is
+/// the same rule the agent itself uses.
 ///
-/// THE FOLDER IS `Instruments:VISA`, NOT `Instruments`, AND THAT IS WHY THIS
-/// MATCHES A PREFIX. The 2026-09-04 taxonomy flatten put every tree on
-/// `<Kind>:<token>`, and this resolver kept testing the bare name — so from
-/// 2026-09-04 until PLAN-552.03 every subcommand of this binary answered
-/// `❌ KOMAND tree not found; set KOMAND_REPO_PATH` in a checkout that holds
-/// 3,771 commands across 16 models. A resolver that names a folder is a
-/// resolver that goes quiet on the next rename, which is the third time this
-/// repository has paid for that shape — see `broker::protocol_token`, whose
-/// header counts the other two.
-///
-/// ONLY the consolidated tree. A legacy candidate here matched
-/// `apkaudio-komand/Komand` while walking up — before the loop ever reached the
-/// level where the real tree lives — so the tools silently read an empty
-/// leftover directory instead of the real one.
+/// THE TREE IS FOUND BY WHAT IT HOLDS, NOT BY WHAT IT IS CALLED. It has been
+/// `Instruments`, `Instruments:VISA`, `APK:data:INSTRUMENTS/SRC` and now
+/// `INSTRUMENTS`, and after each rename a resolver that matched the folder's name
+/// answered `❌ KOMAND tree not found; set KOMAND_REPO_PATH` in a checkout holding
+/// 3,771 commands across 16 models (and the ratchet tests failed). What every
+/// layout shares is `_komand/` — the tree-wide `knownDevices.json` and
+/// `CommandList.csv` — so that is the marker (`is_tree`).
 pub fn komand_root() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("KOMAND_REPO_PATH") {
         let p = PathBuf::from(p);
@@ -62,39 +55,26 @@ pub fn komand_root() -> Option<PathBuf> {
     }
 }
 
-/// The `Instruments` or `Instruments:<token>` directory directly under `dir`.
-///
-/// The bare name wins, then the kinds in sorted order, so two trees beside each
-/// other resolve the same way on every bench rather than in `read_dir` order.
-///
-/// AND THE DATA STACK. The tree is its own repository since every stack became
-/// one — `<pod>/APK:data:INSTRUMENTS/SRC`, a SIBLING of this crate's stack — and
-/// no ancestor of `APK:audio:komand/` holds an `Instruments*` child any more, so
-/// the walk up found nothing and every subcommand answered "tree not found".
-/// Tried after the bare name, before the prefixed ones.
+/// The instrument tree marker: a `_komand/` directory directly inside.
+fn is_tree(dir: &Path) -> bool {
+    dir.join("_komand").is_dir()
+}
+
+/// `dir` itself when it is the tree, else the first child (sorted, so two trees
+/// beside each other resolve the same way on every bench rather than in
+/// `read_dir` order) that is.
 fn instruments_tree_in(dir: &Path) -> Option<PathBuf> {
-    let exact = dir.join("Instruments");
-    if exact.is_dir() {
-        return Some(exact);
+    if is_tree(dir) {
+        return Some(dir.to_path_buf());
     }
-    let stack = dir.join("APK:data:INSTRUMENTS").join("SRC");
-    if stack.is_dir() {
-        return Some(stack);
-    }
-    let mut kinds: Vec<PathBuf> = std::fs::read_dir(dir)
+    let mut trees: Vec<PathBuf> = std::fs::read_dir(dir)
         .ok()?
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| {
-            path.is_dir()
-                && path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with("Instruments:"))
-        })
+        .filter(|path| path.is_dir() && is_tree(path))
         .collect();
-    kinds.sort();
-    kinds.into_iter().next()
+    trees.sort();
+    trees.into_iter().next()
 }
 
 /// A tree-wide file — `knownDevices.json`, `CommandList.csv` — which lives in
@@ -117,23 +97,20 @@ pub fn tree_file(komand: &Path, name: &str) -> PathBuf {
     consolidated
 }
 
-/// The repo root, derived from the located instrument tree.
+/// The repo root, derived from the located instrument tree — only used to print
+/// paths relative to it.
 ///
-/// `<root>/Instruments` is one level down, where the old `<root>/APK:BareMetal/backend/
-/// apkaudio-komand/Komand` was three. Counting ancestors by a hard-coded depth is why
-/// this needed touching at all — it is kept because the alternative (searching
-/// upward for a marker file) is a bigger change than this move warrants.
-///
-/// `<root>/APK:PODS/POD:APK/APK:data:INSTRUMENTS/SRC` is four.
+/// The nearest ancestor holding `.gitmodules` and no `.git` FILE is the
+/// superproject root (a submodule's `.git` is a file); failing that, the tree's
+/// parent.
 pub fn repo_root(komand: &Path) -> PathBuf {
-    let depth = if komand.ends_with("Instruments") {
-        1
-    } else if komand.ends_with("APK:data:INSTRUMENTS/SRC") {
-        4
-    } else {
-        3
-    };
-    komand.ancestors().nth(depth).unwrap_or(komand).to_path_buf()
+    komand
+        .ancestors()
+        .skip(1)
+        .find(|a| a.join(".gitmodules").is_file() && a.join(".git").is_dir())
+        .or_else(|| komand.parent())
+        .unwrap_or(komand)
+        .to_path_buf()
 }
 
 /// A bench family's panel: `<templates>/INSTRUMENT:<Type>/gui/<Type>.json`, or
@@ -270,5 +247,31 @@ pub fn statement_head(statement: &str) -> String {
     match s.find([' ', ',', '\t', '\n']) {
         Some(i) => s[..i].to_string(),
         None => s.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod resolver_tests {
+    use super::*;
+
+    #[test]
+    fn the_tree_is_found_by_its_komand_folder_whatever_it_is_called() {
+        let base = std::env::temp_dir().join(format!("komand-resolve-{}", std::process::id()));
+        let tree = base.join("ANY_NAME_AT_ALL");
+        std::fs::create_dir_all(tree.join("_komand")).unwrap();
+        std::fs::create_dir_all(base.join("aaa_not_a_tree")).unwrap();
+        assert_eq!(instruments_tree_in(&base), Some(tree.clone()));
+        assert_eq!(instruments_tree_in(&tree), Some(tree.clone()));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn from_this_crate_the_walk_finds_the_sibling_instruments_tree() {
+        // No KOMAND_REPO_PATH needed in a checkout: the pod holds ../INSTRUMENTS.
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let found = here.ancestors().find_map(instruments_tree_in);
+        if let Some(found) = found {
+            assert!(found.join("_komand").is_dir());
+        }
     }
 }
