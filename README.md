@@ -28,7 +28,7 @@ KOMAND — the definition plane. One Rust binary, `apkaudio-komand`, with two jo
 | `APK.audio/System/Protocols/komand/Activity` | out | no | one narration line per press or refusal (`level`, `message`, optional `control_topic`) |
 | `APK.audio/System/Protocols/komand/monitor/in`, `…/monitor/out` | out | no | every GUI payload seen / every SCPI sent |
 | `APK.audio/Komand/Clock/Armed` | in + out | yes | the ledger of generators following the TIME OF DAY clock, re-read at connect |
-| `APK.audio/Time/Mark` | in | yes | the NRC Time Signal's measured `offsetMs` (only that field is read) |
+| `APK.audio/Time/Mark` | in | yes | `TIME.SynchNTP-NRCtimeSignal`'s measured `offsetMs` (only that field is read) |
 | `APK.audio/System/Agents/komand` | out | yes | `AgentHeartbeat` every `BEAT_INTERVAL_MS`, with a Last Will |
 
 The four verbs are **DO** (no argument), **SET** (one value through a converter), **NAB** (query, reply becomes a reading) and **RIG** (several arguments from sibling `Input/*` widgets) — `src/verbs/`.

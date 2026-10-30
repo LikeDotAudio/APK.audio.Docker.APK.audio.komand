@@ -193,9 +193,9 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
 
     // Instrument replies, so they can be published as named readings.
     // See readings.rs for why a reply must be attributed before it is split.
-    let reply_filter = "APK.audio/System/Protocols/visa/Device/+/+/+/Reply";
+    let reply_filter = apkaudio_contracts::topics::visa_reply_wildcard();
     eprintln!("   📡 [KOMAND AGENT] Subscribing to instrument replies: {}", reply_filter);
-    client.subscribe(reply_filter, QoS::AtMostOnce).await?;
+    client.subscribe(&reply_filter, QoS::AtMostOnce).await?;
 
     // THE AGENT'S OWN RECORD OF WHAT IT WAS DOING, subscribed to before
     // anything can arm: the broker replays it retained on connect, which is the
@@ -362,7 +362,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 // An instrument answered. Attribute it, split it, and publish
                 // each value under its own name so listeners can bind by name
                 // instead of counting separators.
-                if p.topic.ends_with("/Reply") {
+                if p.topic.ends_with(&format!("/{}", apkaudio_contracts::topics::DEVICE_REPLY_LEAF)) {
                     if let Ok(env) = serde_json::from_str::<serde_json::Value>(&payload_str) {
                         let scpi = env.get("command").and_then(|v| v.as_str()).unwrap_or("");
                         let raw = env.get("raw").and_then(|v| v.as_str()).unwrap_or("");

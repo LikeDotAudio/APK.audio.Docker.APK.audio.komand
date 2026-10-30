@@ -18,7 +18,7 @@ Checked against `src/` on 2026-10-30.
 | Topic | Retained | Source |
 |---|---|---|
 | `APK.audio/Gui/#` (in, `[komand] topic_listen`, default `topics::gui_wildcard()`) | — | `src/config.rs`, `src/mqtt.rs` |
-| `APK.audio/System/Protocols/visa/Device/+/+/+/Reply` (in) | — | `src/mqtt.rs` |
+| `APK.audio/System/Protocols/visa/Device/+/+/+/Reply` (in) | `topics::visa_reply_wildcard()` | `src/mqtt.rs` |
 | `<device>/Reading/<Command>[/<field>]` | yes — a reading is state | `src/readings.rs`, `reading_topic` |
 | `<target>` (`…/Write`) or `config.topic_publish` | no — a command is an event | `src/verbs/mod.rs` |
 | `<config.topic>/Activity`, `<config.topic>/monitor/{in,out}` | no | `src/verbs/mod.rs`, `src/mqtt.rs` |
