@@ -4,7 +4,7 @@ Is `AUDIO.komand` deployed? Written by `.apk.scripts/smoke.py` from the module's
 
 ← [Wiki home](../README.md)
 
-**❌ FAIL** — 0/1 checks, since 2026-10-30 12:50 EDT
+**❌ FAIL** — 0/1 checks, since 2026-10-30 12:51 EDT
 
 | Check | Target | Result | Detail |
 |---|---|---|---|
@@ -12,4 +12,4 @@ Is `AUDIO.komand` deployed? Written by `.apk.scripts/smoke.py` from the module's
 
 Re-run: `python3 .apk.scripts/smoke.py PODS/POD.THICK/AUDIO.komand`
 
-<!-- smoke:sig ebdd5c396642 since 2026-10-30 12:50 EDT -->
+<!-- smoke:sig 0c3086648a6d since 2026-10-30 12:51 EDT -->
