@@ -8,7 +8,7 @@
 //! It holds no MQTT client, sends no SCPI and knows nothing about instruments:
 //! `mqtt.rs` subscribes and gates the tiers, `verbs::set` sends, this decides.
 //!
-//! WHERE THE TIME COMES FROM. `APK:Softapps/TIME/NRC Time Signal` is the only
+//! WHERE THE TIME COMES FROM. `APK:Softapps/TIME/TIME.SynchNTP-NRCtimeSignal` (its `mqttBus` `MARK_SOURCE`) is the only
 //! thing on this bench that has measured its own clock against NRC's, and since
 //! PLAN-352.01 it publishes that measurement: one retained `APK.audio/Time/Mark`
 //! per scheduling pass. This reads ONE field of it — `offsetMs` — and adds it to
