@@ -17,7 +17,8 @@ use std::error::Error;
 pub struct Config {
     pub enabled: bool,
     pub topic: String,
-    #[allow(dead_code)]
+    /// The filter the agent subscribes to for GUI controls (`/config` handlers
+    /// and their values). Defaults to `apkaudio_contracts::topics::gui_wildcard()`.
     pub topic_listen: String,
     pub topic_publish: String,
     pub topic_ignore: String,
@@ -43,7 +44,8 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
     
     let enabled = section.get("enabled").unwrap_or("false").parse::<bool>().unwrap_or(false);
     let topic = section.get("topic").unwrap_or("APK.audio/System/Protocols/komand").to_string();
-    let topic_listen = section.get("topic_listen").unwrap_or("APK.audio/System/Protocols/komand/sub").to_string();
+    let topic_listen = section.get("topic_listen").map(str::to_string)
+        .unwrap_or_else(apkaudio_contracts::topics::gui_wildcard);
     let topic_publish = section.get("topic_publish").unwrap_or("APK.audio/System/Protocols/komand/pub").to_string();
     let topic_ignore = section.get("topic_ignore").unwrap_or("APK.audio/System/Protocols/komand/ignore").to_string();
     let prefer_short_scpi = section.get("prefer_short_scpi")
@@ -60,4 +62,35 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
         prefer_short_scpi,
         utc_offset_minutes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load(body: &str) -> Config {
+        let dir = std::env::temp_dir().join(format!("komand-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{}.ini", body.len()));
+        std::fs::write(&path, body).unwrap();
+        load_config(path.to_str().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn topic_listen_defaults_to_the_contracts_gui_wildcard() {
+        let c = load("[komand]\nenabled = true\n");
+        assert_eq!(c.topic_listen, apkaudio_contracts::topics::gui_wildcard());
+    }
+
+    #[test]
+    fn topic_listen_is_read_from_the_file() {
+        let c = load("[komand]\ntopic_listen = APK.audio/Gui/Bench/#\n");
+        assert_eq!(c.topic_listen, "APK.audio/Gui/Bench/#");
+    }
+
+    #[test]
+    fn the_shipped_config_listens_where_the_gui_publishes() {
+        let c = load_config(concat!(env!("CARGO_MANIFEST_DIR"), "/config.ini")).unwrap();
+        assert_eq!(c.topic_listen, apkaudio_contracts::topics::gui_wildcard());
+    }
 }

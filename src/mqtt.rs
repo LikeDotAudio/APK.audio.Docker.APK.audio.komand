@@ -183,7 +183,11 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
         hb_topic
     );
 
-    let listen_topic = "APK.audio/Gui/#";
+    // The GUI filter is `[komand] topic_listen`, defaulting to the contract's
+    // `gui_wildcard()` — every control's `/config` and value topics live
+    // under `APK.audio/Gui/`, so narrowing it narrows which panels can drive
+    // an instrument.
+    let listen_topic = config.topic_listen.as_str();
     eprintln!("   📡 [KOMAND AGENT] Subscribing to listen topic: {}", listen_topic);
     client.subscribe(listen_topic, QoS::AtMostOnce).await?;
 
