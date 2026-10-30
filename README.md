@@ -1,5 +1,7 @@
 # AUDIO.komand
 
+**Wiki:** [Documentation/README.md](Documentation/README.md) — principles, architecture, delivery.
+
 KOMAND — the definition plane. One Rust binary, `apkaudio-komand`, with two jobs:
 
 - **No subcommand: the agent.** An MQTT client that turns a GUI control press into a vendor SCPI command, using the per-model command tables (`*.komand`) in `../INSTRUMENTS`, sends it to the instrument's VISA `…/Write` topic, and turns the instrument's `…/Reply` back into named readings.
@@ -10,7 +12,7 @@ KOMAND — the definition plane. One Rust binary, `apkaudio-komand`, with two jo
 | **Recipe** | none of its own — built and run inside the `NODE.BareMetal` image (`NODE.BareMetal/Docker/Dockerfile` copies this folder, builds `--manifest-path PODS/POD.THICK/AUDIO.komand/Cargo.toml`, and copies `config.ini` to `/app/komand/config.ini`) |
 | **Started by** | the BareMetal supervisor: the `komand` entry in `NODE.BareMetal/SRC/agents.json` (`argv: apkaudio-komand`, cwd `/app/komand`, `KOMAND_REPO_PATH=/app/Instruments`, `restart: always`) |
 | **Source** | this repository (https://github.com/LikeDotAudio/APK.audio.Docker.APK.audio.komand.git) — crate `apkaudio-komand`, its own empty `[workspace]`, plus `apkaudio-contracts` from `../NODE.BareMetal/SRC/contracts/rust` |
-| **Reads** | `config.ini` from the current directory · the command tables from `KOMAND_REPO_PATH`, else the first `Instruments`, `APK:data:INSTRUMENTS/SRC` or `Instruments:*` found walking up from the current directory (`src/tools/mod.rs`, `komand_root`) |
+| **Reads** | `config.ini` from the current directory · the command tables from `KOMAND_REPO_PATH`, else the first directory holding `_komand/` found walking up from the current directory — `../INSTRUMENTS` in a checkout (`src/tools/mod.rs`, `komand_root`) |
 | **Talks to** | the broker only: `MQTT_HOST` (default `localhost`), `MQTT_PORT` (default 1883), credentials from `APK_MQTT_USERNAME` / `APK_MQTT_PASSWORD` via `apkaudio_contracts::broker_auth` |
 | **Publishes** | no ports |
 
@@ -18,7 +20,7 @@ KOMAND — the definition plane. One Rust binary, `apkaudio-komand`, with two jo
 
 | Topic | Direction | Retained | What |
 |---|---|---|---|
-| `APK.audio/Gui/#` | in | — | every control: `…/config` topics carry the `komand_handler` (verb, command, converter, `target`, `model`, `params`); value topics are cached and fire the handler. A **retained** value never fires a command |
+| `topic_listen` (`APK.audio/Gui/#`) | in | — | every control: `…/config` topics carry the `komand_handler` (verb, command, converter, `target`, `model`, `params`); value topics are cached and fire the handler. A **retained** value never fires a command |
 | `APK.audio/System/Protocols/visa/Device/+/+/+/Reply` | in | — | instrument answers, matched back to a command and split |
 | `<device>/Write` (the handler's `target`) | out | no | the SCPI string itself |
 | `<device>/Reading/<Command>[/<field>]` | out | yes | `{"schemaVersion":1,"value",…,"unit","origin":"visa:<model>"}` |
@@ -33,21 +35,21 @@ The four verbs are **DO** (no argument), **SET** (one value through a converter)
 
 ## config.ini
 
-`[komand]`: `enabled` (default **false** if missing), `topic`, `topic_listen`, `topic_publish`, `topic_ignore`, `prefer_short_scpi` (send `scpiFast` where a table carries one), `utc_offset_minutes` (for the TIME OF DAY preset; 0 = UTC). `topic_listen` is read but not used — the agent subscribes to `APK.audio/Gui/#` regardless.
+`[komand]`: `enabled` (default **false** if missing), `topic`, `topic_listen`, `topic_publish`, `topic_ignore`, `prefer_short_scpi` (send `scpiFast` where a table carries one), `utc_offset_minutes` (for the TIME OF DAY preset; 0 = UTC). `topic_listen` is the GUI filter the agent subscribes to (default `apkaudio_contracts::topics::gui_wildcard()`, i.e. `APK.audio/Gui/#`).
 
 ## Run and test
 
 ```bash
-cargo test --offline                                   # 83 tests
+cargo test --offline                                   # 88 tests
 cargo run -- --help
-KOMAND_REPO_PATH=../INSTRUMENTS cargo run -- check-tables [--strict] [--snapshot F] [--against F]
-KOMAND_REPO_PATH=../INSTRUMENTS cargo run -- build-links  [--check]   # knownDevices.json → tables
-KOMAND_REPO_PATH=../INSTRUMENTS cargo run -- build-trees  [--check]   # every commands_tree.md
-KOMAND_REPO_PATH=../INSTRUMENTS cargo run -- build-list   [--check]   # _komand/CommandList.csv + .xlsx
-KOMAND_REPO_PATH=../INSTRUMENTS cargo run -- crossref [TYPE] [-v] [--emit]
+cargo run -- check-tables [--strict] [--snapshot F] [--against F]
+cargo run -- build-links  [--check]   # knownDevices.json → tables
+cargo run -- build-trees  [--check]   # every commands_tree.md
+cargo run -- build-list   [--check]   # _komand/CommandList.csv + .xlsx
+cargo run -- crossref [TYPE] [-v] [--emit]
 ```
 
-Measured 2026-10-30: with `KOMAND_REPO_PATH` set, 83 of 83 tests pass and `check-tables` reports 3 771 commands across 16 models with 254 findings. **Without it, from this folder, the tree walk finds nothing** (the instrument tree is now `../INSTRUMENTS`, a name the walk does not look for) and two tests fail (`the_unresolvable_donor_pairs_can_only_fall`, `no_model_may_lose_commands`).
+Measured 2026-10-30: 88 of 88 tests pass from this folder with no environment, `check-tables` reports 3 771 commands across 16 models, and `build-list`, `build-trees` and `build-links --check` all report current.
 
 Other folders:
 

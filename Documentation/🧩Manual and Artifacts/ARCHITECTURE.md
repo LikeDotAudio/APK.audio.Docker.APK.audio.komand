@@ -1,0 +1,53 @@
+# Architecture — AUDIO.komand
+
+← [Wiki home](../README.md) · the bus surface is in [CONTRACTS.md](../CONTRACTS.md)
+
+One Rust binary, `apkaudio-komand` (crate in `Cargo.toml`, its own empty `[workspace]`, plus `apkaudio-contracts` from `../NODE.BareMetal/SRC/contracts/rust`).
+
+## Two modes
+
+| Invocation | What runs | Entry |
+|---|---|---|
+| no subcommand | the **agent** — an MQTT client turning GUI presses into SCPI and replies into readings | `src/main.rs` → `mqtt::start_mqtt_client` |
+| `check-tables`, `build-links`, `build-trees`, `build-list`, `crossref` | a **build-time tool** over the command tables, then exit with its code | `src/main.rs` (clap) → `src/tools/*.rs` |
+
+## Finding the tables
+
+`tools::komand_root()` (`src/tools/mod.rs`): `KOMAND_REPO_PATH` if it is a directory, else walk up from the working directory to the first directory that is — or has a child that is — a tree holding `_komand/`. In a checkout that is `../INSTRUMENTS`; in the `Node-BareMetal` image `KOMAND_REPO_PATH=/app/Instruments`. `KomandRepository::new` (`src/repository.rs`) loads every `INSTRUMENT.<Family>/<Model>/<Model>.komand`; `family_name` strips the `INSTRUMENT.` prefix.
+
+## The agent's data flow
+
+1. **Start** (`src/main.rs`): read `config.ini` from the working directory (`config::load_config`); exit if `enabled` is false; load the tables.
+2. **Connect** (`src/mqtt.rs`): broker from `MQTT_HOST`/`MQTT_PORT`, credentials via `apkaudio_contracts::broker_auth`; retained `AgentHeartbeat` at `APK.audio/System/Agents/komand` with a Last Will.
+3. **Subscribe**: `[komand] topic_listen` (default and shipped value `APK.audio/Gui/#`), the VISA reply filter `APK.audio/System/Protocols/visa/Device/+/+/+/Reply`, the armed-clock ledger `APK.audio/Komand/Clock/Armed`, and `APK.audio/Time/Mark`.
+4. **Cache**: every `…/config` topic's `komand_handler` (`src/models.rs` `KomandHandler`: verb, command, converter, `target`, `model`, `params`) and the last value of every GUI topic.
+5. **Press**: a non-retained value on a topic with a handler dispatches one of four verbs (`src/verbs/`): **DO** (`do_cmd.rs`, no argument), **SET** (`set.rs`, one value through `converters::apply_converter`), **NAB** (`nab.rs`, a query), **RIG** (`rig.rs`, several arguments from sibling `Input/*` widgets). The SCPI goes to the handler's `target` (`<device>/Write`) or, without one, to `topic_publish`. Every press or refusal narrates one line to `<topic>/Activity`; GUI payloads and sent SCPI are mirrored to `<topic>/monitor/in` and `/monitor/out`.
+6. **Reply**: `readings::device_base_and_model` attributes a `…/Reply` to a device and model, `readings::decompose` matches it back to the command template and splits it, and each field is published retained at `<device>/Reading/<Command>[/<field>]`.
+7. **TIME OF DAY** (`src/time_of_day.rs`, `src/clock_ledger/`): an armed generator is re-tuned on the agent's own 1 s ticker so its frequency reads as the wall clock; arms are written to the retained ledger and re-adopted on reconnect.
+
+## Configuration — `config.ini` `[komand]`
+
+| Key | Default | Use |
+|---|---|---|
+| `enabled` | `false` | exit at start unless `true` |
+| `topic` | `APK.audio/System/Protocols/komand` | root for `Activity` and `monitor/*` |
+| `topic_listen` | `APK.audio/Gui/#` (`gui_wildcard()`) | the GUI filter subscribed to |
+| `topic_publish` | `…/komand/pub` | SCPI for a handler with no `target` |
+| `topic_ignore` | `…/komand/ignore` | a publish on exactly this topic is dropped |
+| `prefer_short_scpi` | `false` | send `scpiFast` where a table has one |
+| `utc_offset_minutes` | `0` | TIME OF DAY offset; no tz database is carried |
+
+## Files
+
+| Path | What |
+|---|---|
+| `src/main.rs` | CLI, start-up, tree location for the agent |
+| `src/mqtt.rs` | connection, subscriptions, caches, the event loop |
+| `src/verbs/` | the four verbs, `narrate`, `refuse` |
+| `src/converters.rs` | string-decimal unit scaling and value converters |
+| `src/readings.rs` | reply attribution and splitting |
+| `src/repository.rs` | loading the `.komand` tables, donor borrowing |
+| `src/time_of_day.rs`, `src/clock_ledger/` | the TIME OF DAY generator and its retained ledger |
+| `src/tools/` | `validate.rs` (check-tables), `links.rs`, `trees.rs`, `list.rs`, `crossref.rs`; `command_count.floor.json` is the per-model ratchet |
+| `captures/` | wire captures and the scripts that provoked them |
+| `tools/borrow_census.py`, `tools/sony_apr_p2.py` | standalone Python helpers; nothing starts them |
