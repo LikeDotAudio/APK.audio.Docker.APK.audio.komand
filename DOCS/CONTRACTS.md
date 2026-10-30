@@ -1,38 +1,33 @@
-# Contract Bindings Specification — `APK:audio:komand`
+# Contract Bindings — `AUDIO.komand`
 
-Part of the **APK.audio** system-wide contracts enforcer framework (`APK:PODS/contracts`).
+What this agent puts on and takes off the bus, and which part of it comes from `apkaudio-contracts`
+(`PODS/POD.THICK/NODE.BareMetal/SRC/contracts/rust`, also reachable as `<repo>/contracts`).
+Checked against `src/` on 2026-10-30.
 
----
+## From the contract (typed, not hand-spelled)
 
-## 📜 Contract Binding Philosophy
+| Use | Contract item |
+|---|---|
+| Agent row `APK.audio/System/Agents/komand`, retained, with Last Will and a beat every `BEAT_INTERVAL_MS` | `heartbeat::heartbeat_lwt`, `AgentHeartbeat` |
+| Armed-clock ledger `APK.audio/Komand/Clock/Armed`, retained | `topics::komand_clock_armed`, `komand_clock::ArmedLedger` |
+| Time mark `APK.audio/Time/Mark` | `topics::time_mark` (asserted equal to `time_of_day::MARK_TOPIC` by a test) |
+| Broker port and credentials | `topics::MQTT_DEFAULT_PORT`, `broker_auth::credentials` |
 
-All messages, heartbeats, state announcements, and control commands in `APK:audio:komand` MUST conform strictly to the global contract rules defined in `APK:PODS/contracts`.
+## Spelled in this crate
 
-### 1. Mailbox Topic Structure
-- **`incoming/{leaf}`** (*Module -> Bus*): Reports item state, telemetry, discoveries, and test results.
-- **`outgoing/{leaf}`** (*Bus -> Module*): Subscribes to commands, setpoints, and test executions.
+| Topic | Retained | Source |
+|---|---|---|
+| `APK.audio/Gui/#` (in) | — | `src/mqtt.rs` |
+| `APK.audio/System/Protocols/visa/Device/+/+/+/Reply` (in) | — | `src/mqtt.rs` |
+| `<device>/Reading/<Command>[/<field>]` | yes — a reading is state | `src/readings.rs`, `reading_topic` |
+| `<target>` (`…/Write`) or `config.topic_publish` | no — a command is an event | `src/verbs/mod.rs` |
+| `<config.topic>/Activity`, `<config.topic>/monitor/{in,out}` | no | `src/verbs/mod.rs`, `src/mqtt.rs` |
 
-```text
-APK.audio/System/Protocols/APK:audio:komand/incoming/{state,detail,interface,telemetry,discovered,selftest_result}
-APK.audio/System/Protocols/APK:audio:komand/outgoing/{command,enable,selftest_run}
-```
+This agent does **not** use the `incoming/{leaf}` / `outgoing/{leaf}` mailbox shape the protocol crates use; an
+earlier version of this file said it did.
 
-### 2. Retain Policy Rules
-- **Conclusions & Positions (`retain = True`)**: `state`, `detail`, `interface`, `selftest`, `selftest_result`, `enable`.
-- **Samples & Gestures (`retain = False`)**: `telemetry`, `discovered`, `command`, `selftest_run`.
+## Check
 
----
-
-## 🔌 Language Binding Integrations
-
-- **Rust**: Link `apkaudio-contracts` crate (`APK:PODS/contracts/rust`)
-- **TypeScript / Node**: Import `@apkaudio/contracts` package (`APK:PODS/contracts`)
-- **Python**: Import `apkaudio_contracts` module (`APK:PODS/contracts/python`)
-
----
-
-## 🛡️ Enforced Verification
-Run the system contracts validator:
 ```bash
-./.apk.scripts/check.sh comprotocols
+cargo test --offline     # with KOMAND_REPO_PATH=../INSTRUMENTS — see README
 ```

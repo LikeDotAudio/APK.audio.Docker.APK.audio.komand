@@ -4,7 +4,7 @@
 //!
 //! With NO subcommand this starts the agent — the MQTT client that translates
 //! GUI intent into vendor SCPI — which is the `komand` entry in
-//! `APK:PODS/APK:BareMetal/SRC/agents.json`, started by the supervisor.
+//! `PODS/POD.THICK/NODE.BareMetal/SRC/agents.json`, started by the supervisor.
 //! With a subcommand it runs one build-time tool over the command
 //! tables and exits with that tool's code, so `tools/` could be added without
 //! changing how anything starts the agent.
