@@ -53,7 +53,7 @@ Other folders:
 
 | Path | What |
 |---|---|
-| `DOCS/CONTRACTS.md` | the topics and retain rules this agent actually uses, against `apkaudio-contracts` |
+| `Documentation/CONTRACTS.md` | the topics and retain rules this agent actually uses, against `apkaudio-contracts` |
 | `captures/` | wire captures and the scripts that provoked them (PLAN-22.01): `OBSERVED-MESSAGE-SHAPES.md`, `KOMANDLABEL-RECONCILIATION.md`, `measure-the-rig.sh`, `provoke-*.sh` |
 | `tools/borrow_census.py` | counts what each candidate donor-borrowing rule would answer over the real tree (`python3 tools/borrow_census.py ../INSTRUMENTS`) |
 | `tools/sony_apr_p2.py` | standalone Sony APR 9-pin (P2 / RS-422) transport + LTC reader; `--simulate` runs without hardware, `--broker` listens on `APK.audio/System/Protocols/sony_apr/<unit>/outgoing/command`. Not started by anything |
