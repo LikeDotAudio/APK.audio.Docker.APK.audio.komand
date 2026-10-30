@@ -4,12 +4,12 @@ Is `AUDIO.komand` deployed? Written by `.apk.scripts/smoke.py` from the module's
 
 ← [Wiki home](../README.md)
 
-**❌ FAIL** — 0/1 checks, since 2026-10-30 12:51 EDT
+**✅ PASS** — 1/1 checks, since 2026-10-30 13:37 EDT
 
 | Check | Target | Result | Detail |
 |---|---|---|---|
-| pushed | [APK.audio.Docker.APK.audio.komand](https://github.com/LikeDotAudio/APK.audio.Docker.APK.audio.komand.git) | ❌ | 2 commit(s) not pushed |
+| pushed | [APK.audio.Docker.APK.audio.komand](https://github.com/LikeDotAudio/APK.audio.Docker.APK.audio.komand.git) | ✅ | HEAD is on origin |
 
 Re-run: `python3 .apk.scripts/smoke.py PODS/POD.THICK/AUDIO.komand`
 
-<!-- smoke:sig 0c3086648a6d since 2026-10-30 12:51 EDT -->
+<!-- smoke:sig 3094fba33353 since 2026-10-30 13:37 EDT -->
