@@ -5,9 +5,9 @@
 #   KOMAND_REPO_PATH=/path/to/INSTRUMENTS ./check.sh
 # 1. cargo test --locked             unit tests, incl. the panel /config fixture
 # 2. check-tables                   the command tables' own invariants. Reported,
-#    and gating only with KOMAND_STRICT=1: on 2026-10-30 the INSTRUMENTS tables
-#    carry 254 findings (120 enums with no choice list, …), which --strict
-#    refuses. The no-model-loses-commands floor gates in step 1.
+#    and gating only with KOMAND_STRICT=1: on 2026-10-31 the INSTRUMENTS tables
+#    carry 82 findings no obtainable manual confirms (was 254; see each
+#    INSTRUMENT.*/<Model>/SOURCES.md), which --strict refuses. The no-model-loses-commands floor gates in step 1.
 # 3. build-links/-trees/-list --check  the derived files in INSTRUMENTS are current
 set -euo pipefail
 cd "$(dirname "$0")"
