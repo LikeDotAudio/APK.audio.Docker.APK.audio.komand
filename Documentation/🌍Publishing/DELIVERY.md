@@ -4,7 +4,7 @@
 
 ## Built
 
-No image of its own. `PODS/POD.THICK/NODE.BareMetal/Docker/Dockerfile` copies this folder (line 124), builds it in the shared build stage with `cargo build --release --manifest-path PODS/POD.THICK/AUDIO.komand/Cargo.toml` (line 137), installs `/usr/local/bin/apkaudio-komand` (line 212), copies `config.ini` to `/app/komand/config.ini` (line 272), and copies the instrument tree `PODS/POD.THICK/INSTRUMENTS` to `/app/Instruments` (line 253).
+No image of its own. `PODS/POD.THICK/NODE.BareMetal/Docker/Dockerfile` copies this folder (line 152), builds it in the shared build stage with `cargo build --release --manifest-path PODS/POD.THICK/AUDIO.komand/Cargo.toml` (line 165), installs `/usr/local/bin/apkaudio-komand` (line 302), copies `config.ini` to `/app/komand/config.ini` (line 375), and copies the instrument tree `PODS/POD.THICK/INSTRUMENTS` to `/app/Instruments` (line 356).
 
 ## Runs
 
@@ -15,8 +15,8 @@ To ship a change: `PODS/POD.manager/MANAGER.Docktor/K8/up-stack.sh NODE.BareMeta
 ## Tested
 
 ```bash
-cargo test --offline          # 96 tests; no env needed in a checkout
-cargo run -- check-tables     # 3 771 commands, 16 models
+cargo test --offline          # 101 tests (2026-10-31); no env needed in a checkout
+cargo run -- check-tables     # 3 771 commands, 16 models (3 748 not retired)
 cargo run -- build-list  --check
 cargo run -- build-trees --check
 cargo run -- build-links --check
@@ -43,6 +43,7 @@ The root `./.apk.scripts/check.sh komand` lane (a default lane) runs `cargo test
 - **Builds only inside NODE.BareMetal's image** — Kept by design: komand is a roster agent of that image (its Dockerfile says KEPT BY DESIGN: one image per terminal node); the local `./check.sh` is what catches a break first.
 - **Writes derived files into INSTRUMENTS** — Kept by design: `build-links`/`-trees`/`-list` are INSTRUMENTS' report generators kept beside the parser that reads the tables; each has `--check`, run by `./check.sh` and the root `check.sh komand` lane, and the files are committed in INSTRUMENTS (written down in ARCHITECTURE.md).
 - **BM-07 self test / BM-06 monitor from `topics::komand_monitor`** (from the SDK/contracts audit) — delivered by commit bd00c2a; the monitor disagreement is resolved on the contract's side (`APK.audio/Komand/monitor/{in,out}`), and PLUGIN.SQL's mirror filter and WEB.Frontend-Assets' CommandRouter were told (handoffs).
-- **Contracts by SDK tag** — `apkaudio-contracts = { git = …APK.plugin.SDK, tag = "sdk-v0.6" }` (was `path` + `version = "0.2"`); `Cargo.lock` pins a962a1b. NODE.BareMetal's image builds komand with network, and the SDK is public. Verified: `./check.sh` (99 tests, derived files current).
+- **Contracts by SDK tag** — `apkaudio-contracts = { git = …APK.plugin.SDK, tag = "sdk-v0.6" }` (was `path` + `version = "0.2"`); `Cargo.lock` pinned a962a1b at the time (since re-pinned to `sdk-v0.7`, 3f40e31; the lock now pins 017faf3). NODE.BareMetal's image builds komand with network, and the SDK is public. Verified: `./check.sh` (99 tests, derived files current).
 - **`check-tables --strict`: 254 → 82, from vendor manuals** (owner-approved research, 2026-10-31). Checker (`src/tools/validate.rs`, 101 tests): an alias is the same node AND the same literal arguments (`OUTP ON`/`OUTP OFF` are one boolean node, two commands — SCPI-99 Vol 1 §7.3), all-caps keywords compare as written (Rigol `SLOPA`/`SLOPB` are two nodes), a duplicate declared with `"alias_of"` is accepted, `scpiFast` is checked against the capitals of the same `scpi` keyword (Rigol MSO1000Z/DS1000Z Programming Guide p. 1-6), and `KOMAND_ALL_FINDINGS=1` lists every finding. Tables (INSTRUMENTS, each change cited in the model's `SOURCES.md`): 43 real aliases declared; DS1104Z 11 (Rigol guide, Dec 2015); 66101A–66104A 28 (HP 66lxxA MPS Programming Guide 5959-3362); 6060B 9 (Electronic Load Family Programming Manual 06060-90005); N9340B 4 (N9340-90010 Ed. 2); 34401A 2 (User's Guide 34401-90004); 33210A/33220A Setup_AM (33210-90001, 33220-90002); 54641D 4 short forms. Residue 82: Needs owner (IMPROVEMENTS #1). Strict stays opt-in (`KOMAND_STRICT=1`) until 0. Verified after every batch: INSTRUMENTS `_komand/check.sh` and `./check.sh` pass.
 - **Strict is the default gate; 23 commands retired; residue owner-accepted** (owner decision, 2026-10-31). Entries the manuals show do not exist carry `"retired": true` + `retired_because` (citation) in their tables: 66101A–66104A ×3 (5959-3362 pp. 43–44, 49), 34401A ×6 (34401-90004 pp. 121, 122, 125, 130), 6060B `MEAS:ALL?` (06060-90005 p. 51), 4263A ×4 load-style `MEAS:` (owner decision). A retired entry is never loaded by the repository (never sent), is skipped by every check-tables rule but still counts toward the commands floor, and is left out of the generated reports (`CommandList` 3771 → 3748) and of the `.api.json` specs. `check-tables --strict` now fails on any finding not in `src/tools/accepted_residue.json` (59 rows, each with its reason) and on an allow-list row that matches no finding (proved by a scratch edit: exit 1 naming both); `./check.sh` runs strict by default (`KOMAND_STRICT=0` to report only). Verified: `./check.sh` and INSTRUMENTS `_komand/check.sh` pass.
+- **SDK at `sdk-v0.7`** (3f40e31) — `Cargo.toml` takes `apkaudio-contracts` by `tag = "sdk-v0.7"`; `Cargo.lock` pins 017faf3. Verified 2026-10-31: `./check.sh` passes — 101 tests, `check-tables --strict` 59 findings all owner-accepted, derived files current (`CommandList.csv` 3748 commands).
