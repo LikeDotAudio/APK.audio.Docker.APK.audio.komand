@@ -75,8 +75,8 @@ dependencies = [
 
 [[package]]
 name = "apkaudio-contracts"
-version = "0.2.0"
-source = "git+https://github.com/LikeDotAudio/APK.plugin.SDK?tag=sdk-v0.7#017faf3df6f49b79b18b0199d1df2a9987972580"
+version = "0.3.0"
+source = "git+https://github.com/LikeDotAudio/APK.plugin.SDK?tag=sdk-v0.9#132cdae81b1a9a996c9a86fd94486510fe8e921d"
 dependencies = [
  "regress",
  "serde",
