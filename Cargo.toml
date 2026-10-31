@@ -11,7 +11,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-apkaudio-contracts = { path = "../NODE.BareMetal/SRC/contracts/rust" }
+# VERSIONED BESIDE THE PATH (audit 2026-10-30 #4): the path keeps the monorepo
+# build, `version` makes a contracts MINOR bump (contracts/VERSIONING.md) a
+# refused build here until this line is moved — a staged upgrade, not a silent one.
+apkaudio-contracts = { path = "../NODE.BareMetal/SRC/contracts/rust", version = "0.2" }
 tokio = { version = "1", features = ["full"] }
 rumqttc = "0.24.0"
 serde = { version = "1.0", features = ["derive"] }

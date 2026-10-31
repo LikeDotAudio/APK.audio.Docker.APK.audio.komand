@@ -42,7 +42,8 @@ The four verbs are **DO** (no argument), **SET** (one value through a converter)
 ## Run and test
 
 ```bash
-cargo test --offline                                   # 96 tests
+./check.sh                                             # THE check: tests, check-tables, every build-* --check
+cargo test --offline                                   # 99 tests
 cargo run -- --help
 cargo run -- check-tables [--strict] [--snapshot F] [--against F]
 cargo run -- build-links  [--check]   # knownDevices.json → tables

@@ -13,13 +13,13 @@
 //! join them (PLAN-1045.01). It fires no readback either — there is nothing to
 //! read back.
 
-use rumqttc::AsyncClient;
+use crate::mqtt::Publisher;
 use crate::config::Config;
 use crate::models::IncomingMessage;
 use crate::repository::KomandRepository;
 
 /// Handles the DO (Execution) construct
-pub async fn handle(client: &AsyncClient, config: &Config, msg: &IncomingMessage, repo: &KomandRepository) {
+pub async fn handle(client: &impl Publisher, config: &Config, msg: &IncomingMessage, repo: &KomandRepository) {
     let komand = msg.komand_handler.as_ref().unwrap();
     let _raw_val = msg.extra.get("value").or_else(|| msg.extra.get(&komand.input_name));
     eprintln!("   ⚙️ [KOMAND DO] Handling DO command: {}", komand.command);

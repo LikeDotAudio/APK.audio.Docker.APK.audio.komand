@@ -12,13 +12,13 @@
 //! CHAN2;:WAV:DATA?` answers for channel 1 alone. Turning the answers into
 //! named readings is mqtt.rs, not this file.
 
-use rumqttc::AsyncClient;
+use crate::mqtt::Publisher;
 use crate::config::Config;
 use crate::models::IncomingMessage;
 use crate::repository::KomandRepository;
 
 /// Handles the NAB (Status/Observation) construct
-pub async fn handle(client: &AsyncClient, config: &Config, msg: &IncomingMessage, repo: &KomandRepository) {
+pub async fn handle(client: &impl Publisher, config: &Config, msg: &IncomingMessage, repo: &KomandRepository) {
     let komand = msg.komand_handler.as_ref().unwrap();
     let _raw_val = msg.extra.get("value").or_else(|| msg.extra.get(&komand.input_name));
     eprintln!("   📡 [KOMAND NAB] Handling command: {}", komand.command);

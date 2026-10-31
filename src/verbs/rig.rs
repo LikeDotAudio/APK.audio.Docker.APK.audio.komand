@@ -12,14 +12,14 @@
 //! a reply can be matched to the press that caused it, and fires the control's
 //! declared readback afterwards.
 
-use rumqttc::AsyncClient;
+use crate::mqtt::Publisher;
 use crate::config::Config;
 use crate::models::IncomingMessage;
 use crate::converters;
 use crate::repository::KomandRepository;
 
 /// Handles the RIG (System Configuration) construct
-pub async fn handle(client: &AsyncClient, config: &Config, msg: &IncomingMessage, repo: &KomandRepository) {
+pub async fn handle(client: &impl Publisher, config: &Config, msg: &IncomingMessage, repo: &KomandRepository) {
     let komand = msg.komand_handler.as_ref().unwrap();
     eprintln!("   ⚙️ [KOMAND RIG] Handling RIG command: {}", komand.command);
     

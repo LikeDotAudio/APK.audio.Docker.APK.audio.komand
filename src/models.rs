@@ -118,3 +118,40 @@ pub struct IncomingMessage {
     #[serde(flatten)]
     pub extra: Value,
 }
+
+/// THE PANEL'S `/config` IS A CONTRACT THIS CRATE CONSUMES (audit 2026-10-30
+/// #5). Every `komand_handler` a real panel published, captured off the bus in
+/// `captures/komand-capture-all.txt`, must parse, and its key set must be the
+/// one `KomandHandler` knows: every field here is `#[serde(default)]`, so a
+/// renamed or added panel key would otherwise be dropped in silence.
+#[cfg(test)]
+mod panel_config_fixture {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    const CAPTURE: &str = include_str!("../captures/komand-capture-all.txt");
+
+    fn configs() -> Vec<(&'static str, serde_json::Value)> {
+        CAPTURE
+            .lines()
+            .filter_map(|l| l.split_once(' '))
+            .filter(|(topic, body)| topic.ends_with("/config") && body.contains("\"komand_handler\""))
+            .map(|(topic, body)| (topic, serde_json::from_str(body).unwrap_or_else(|e| panic!("{topic}: {e}"))))
+            .collect()
+    }
+
+    #[test]
+    fn every_captured_panel_config_parses_with_exactly_the_known_keys() {
+        let found = configs();
+        assert!(!found.is_empty(), "the capture holds no panel /config with a komand_handler");
+        for (topic, doc) in found {
+            let msg: IncomingMessage = serde_json::from_value(doc.clone()).unwrap_or_else(|e| panic!("{topic}: {e}"));
+            let handler = msg.komand_handler.unwrap_or_else(|| panic!("{topic}: no komand_handler"));
+            assert!(!handler.command.is_empty() && !handler.komand_type.is_empty(), "{topic}");
+            let panel: BTreeSet<String> = doc["komand_handler"].as_object().unwrap().keys().cloned().collect();
+            let ours: BTreeSet<String> = serde_json::to_value(&handler).unwrap().as_object().unwrap().keys().cloned().collect();
+            let unknown: Vec<_> = panel.difference(&ours).collect();
+            assert!(unknown.is_empty(), "{topic}: the panel sends keys KomandHandler drops: {unknown:?}");
+        }
+    }
+}

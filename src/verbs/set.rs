@@ -12,7 +12,7 @@
 //! for a genuinely boolean payload — no command that resolves today can be
 //! re-routed by it.
 
-use rumqttc::AsyncClient;
+use crate::mqtt::Publisher;
 use crate::config::Config;
 use crate::models::IncomingMessage;
 use crate::converters;
@@ -20,7 +20,7 @@ use crate::repository::KomandRepository;
 
 /// Handles the SET (Component Parameters) construct
 /// Used for channel-specific settings like Vertical Scale or Offset.
-pub async fn handle(client: &AsyncClient, config: &Config, msg: &IncomingMessage, repo: &KomandRepository) {
+pub async fn handle(client: &impl Publisher, config: &Config, msg: &IncomingMessage, repo: &KomandRepository) {
     let komand = msg.komand_handler.as_ref().unwrap();
     eprintln!("   ⚙️ [KOMAND SET] Handling SET command: {}", komand.command);
     

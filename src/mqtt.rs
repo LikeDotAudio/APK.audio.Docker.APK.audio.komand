@@ -26,6 +26,48 @@ use std::sync::Arc;
 use std::collections::HashMap;
 use apkaudio_contracts::topics::MQTT_DEFAULT_PORT;
 
+/// How hard the broker must try with one publish. Ours, so a verb never names
+/// the client crate's type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Qos {
+    /// Events: narration, relayed SCPI, the mirror, readings.
+    AtMostOnce,
+    /// Records that must survive: the armed ledger, the self test, the beat.
+    AtLeastOnce,
+}
+
+/// THE ONE THING THE VERBS AND THE CLOCK LEDGER NEED OF THE BUS (audit
+/// 2026-10-30 #3). `rumqttc` is named in this file and nowhere else outside
+/// tests: `verbs/*` and `clock_ledger/bus.rs` take `&impl Publisher`, so a verb
+/// can be driven by an in-memory recorder (see `verbs::tests`) and the client
+/// crate can change behind this trait. `send` rather than `publish`, so it
+/// never shadows the client's own method.
+pub trait Publisher: Send + Sync {
+    fn send(
+        &self,
+        topic: impl Into<String> + Send,
+        qos: Qos,
+        retain: bool,
+        payload: impl Into<Vec<u8>> + Send,
+    ) -> impl std::future::Future<Output = Result<(), String>> + Send;
+}
+
+impl Publisher for AsyncClient {
+    async fn send(
+        &self,
+        topic: impl Into<String> + Send,
+        qos: Qos,
+        retain: bool,
+        payload: impl Into<Vec<u8>> + Send,
+    ) -> Result<(), String> {
+        let qos = match qos {
+            Qos::AtMostOnce => QoS::AtMostOnce,
+            Qos::AtLeastOnce => QoS::AtLeastOnce,
+        };
+        self.publish(topic.into(), qos, retain, payload.into()).await.map_err(|e| e.to_string())
+    }
+}
+
 /// Is this GUI value a press, rather than the release that follows it?
 ///
 /// Mirrors the orchestrator's rule for its own Rescan/Clear triggers, so the
@@ -51,7 +93,7 @@ pub(crate) fn is_truthy_trigger(v: &serde_json::Value) -> bool {
 /// A control whose input the clock does not know is never armed (see the arming
 /// branch), so the `unwrap_or_default` below is unreachable rather than lenient.
 pub(crate) async fn send_time_of_day(
-    client: &AsyncClient,
+    client: &impl Publisher,
     config: &Config,
     repo: &KomandRepository,
     clock: &crate::time_of_day::Clock,
@@ -395,14 +437,22 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                                     }
                                     for r in found {
                                         let topic = crate::readings::reading_topic(&base, &cmd_name, &r.name);
-                                        let mut doc = serde_json::json!({
-                                            "schemaVersion": 1,
-                                            "value": r.value,
-                                            "origin": format!("visa:{model}"),
-                                        });
-                                        if let Some(u) = &r.unit {
-                                            doc["unit"] = serde_json::Value::String(u.clone());
-                                        }
+                                        // The contract's envelope (audit
+                                        // 2026-10-30 #2), not a json! literal:
+                                        // `{schemaVersion, value, unit?, origin, ts}`
+                                        // — `ts` is new and lets a reader tell a
+                                        // late reading from a current one.
+                                        let at_ms = std::time::SystemTime::now()
+                                            .duration_since(std::time::UNIX_EPOCH)
+                                            .map(|d| d.as_millis() as i64)
+                                            .unwrap_or(0);
+                                        let doc = match crate::readings::envelope(&model, &r, at_ms) {
+                                            Ok(doc) => doc,
+                                            Err(why) => {
+                                                eprintln!("   ⚠️ [KOMAND READING] {model}/{cmd_name}: {why} — not published");
+                                                continue;
+                                            }
+                                        };
                                         // RETAINED: a reading is state. A panel
                                         // opened an hour later must find the
                                         // instrument's last answer waiting for

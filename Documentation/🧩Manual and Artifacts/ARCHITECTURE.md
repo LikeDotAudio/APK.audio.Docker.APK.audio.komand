@@ -51,3 +51,9 @@ One Rust binary, `apkaudio-komand` (crate in `Cargo.toml`, its own empty `[works
 | `src/tools/` | `validate.rs` (check-tables), `links.rs`, `trees.rs`, `list.rs`, `crossref.rs`; `command_count.floor.json` is the per-model ratchet |
 | `captures/` | wire captures and the scripts that provoked them |
 | `tools/borrow_census.py`, `tools/sony_apr_p2.py` | standalone Python helpers; nothing starts them |
+
+## Seams (2026-10-30)
+
+- **Bus**: `src/mqtt.rs` owns the client; everything else publishes through `mqtt::Publisher` (`send(topic, Qos, retain, payload)`).
+- **Readings**: `readings::envelope` → `apkaudio_contracts::control_value::ControlValue` on `<device>/Reading/<Command>[/<field>]`, retained.
+- **Derived files in INSTRUMENTS** (`_komand/CommandList.csv/.xlsx`, `knownDevices.json` links, every `commands_tree.md`): written by this crate's `build-*` tools, committed in INSTRUMENTS, held current by `--check` in `./check.sh`. Deliberate: the generator lives with the parser of the tables it reports on.

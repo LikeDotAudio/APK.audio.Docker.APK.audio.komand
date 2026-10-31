@@ -26,7 +26,7 @@ pub mod rig;
 pub mod set;
 pub mod do_cmd;
 
-use rumqttc::AsyncClient;
+use crate::mqtt::{Publisher, Qos};
 use crate::config::Config;
 use crate::models::KomandHandler;
 
@@ -52,7 +52,7 @@ use crate::models::KomandHandler;
 ///
 /// Non-retained, QoS 0: this is an event stream. A page opened an hour from now
 /// must not be shown a `*RST` as though it were happening right then.
-pub async fn narrate(client: &AsyncClient, config: &Config, level: &str, message: String) {
+pub async fn narrate(client: &impl Publisher, config: &Config, level: &str, message: String) {
     narrate_about(client, config, level, message, None).await;
 }
 
@@ -67,7 +67,7 @@ pub async fn narrate(client: &AsyncClient, config: &Config, level: &str, message
 /// prose. Omitted entirely when there is nothing to name, so every existing
 /// consumer of this payload reads exactly what it read before. PLAN-1113.01.
 pub async fn narrate_about(
-    client: &AsyncClient,
+    client: &impl Publisher,
     config: &Config,
     level: &str,
     message: String,
@@ -94,7 +94,7 @@ pub async fn narrate_about(
         }
     }
     let _ = client
-        .publish(&topic, rumqttc::QoS::AtMostOnce, false, line.to_string().into_bytes())
+        .send(&topic, Qos::AtMostOnce, false, line.to_string().into_bytes())
         .await;
 }
 
@@ -204,7 +204,7 @@ pub fn refusal_line(verb: &str, command: &str, target_model: &str, why: &Refusal
 /// every widget in the tab). PLAN-1113.01. What the widget then DOES about it
 /// is not decided here.
 pub async fn refuse(
-    client: &AsyncClient,
+    client: &impl Publisher,
     config: &Config,
     verb: &str,
     command: &str,
@@ -223,7 +223,7 @@ pub async fn refuse(
 /// value that actually took effect rather than the one it was mid-way through
 /// applying. Silent when no readback is named — the overwhelmingly common case.
 pub async fn dispatch_readback(
-    client: &AsyncClient,
+    client: &impl Publisher,
     config: &Config,
     komand: &KomandHandler,
     repo: &crate::repository::KomandRepository,
@@ -276,7 +276,7 @@ pub async fn dispatch_readback(
 }
 
 pub async fn dispatch(
-    client: &AsyncClient,
+    client: &impl Publisher,
     config: &Config,
     komand: &KomandHandler,
     scpi: &str,
@@ -307,7 +307,7 @@ pub async fn dispatch(
     )
     .await;
     if let Err(e) = client
-        .publish(topic, rumqttc::QoS::AtMostOnce, false, payload.as_bytes())
+        .send(topic, Qos::AtMostOnce, false, payload.as_bytes())
         .await
     {
         eprintln!("   ❌ [KOMAND MQTT] Failed to relay {} command: {}", verb, e);
@@ -317,7 +317,7 @@ pub async fn dispatch(
     // suffix on `config.topic` (BM-06).
     if let Ok((_, monitor_out)) = crate::self_test::monitor_topics() {
         let _ = client
-            .publish(monitor_out, rumqttc::QoS::AtMostOnce, false, scpi.as_bytes())
+            .send(monitor_out, Qos::AtMostOnce, false, scpi.as_bytes())
             .await;
     }
 }
@@ -623,7 +623,7 @@ mod refusal_tests {
 
         let mut options = rumqttc::MqttOptions::new(format!("komand-test-{port}"), "127.0.0.1", port);
         options.set_keep_alive(Duration::from_secs(30));
-        let (client, mut eventloop) = AsyncClient::new(options, 16);
+        let (client, mut eventloop) = rumqttc::AsyncClient::new(options, 16);
         let pump = tokio::spawn(async move { while eventloop.poll().await.is_ok() {} });
 
         let config = config(port);
@@ -864,5 +864,43 @@ mod refusal_tests {
         let one = vec!["amp".to_string()];
         assert!(refusal_line("RIG", "Rig_Sine", "33220A", &Refusal::Unfilled(&one))
                     .contains("placeholder still unfilled"));
+    }
+}
+
+/// The verbs are driven through `crate::mqtt::Publisher`, so one is tested here
+/// with an in-memory recorder and no broker (audit 2026-10-30 #3).
+#[cfg(test)]
+mod publisher_seam {
+    use crate::mqtt::{Publisher, Qos};
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Recorder(Mutex<Vec<(String, Qos, bool, Vec<u8>)>>);
+
+    impl Publisher for Recorder {
+        async fn send(&self, topic: impl Into<String> + Send, qos: Qos, retain: bool, payload: impl Into<Vec<u8>> + Send) -> Result<(), String> {
+            self.0.lock().unwrap().push((topic.into(), qos, retain, payload.into()));
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn narration_is_one_unretained_event_with_no_client() {
+        let rec = Recorder::default();
+        let config = crate::config::Config {
+            enabled: true,
+            topic: "APK.audio/System/Protocols/komand".into(),
+            topic_listen: "APK.audio/Gui/#".into(),
+            topic_publish: "APK.audio/System/Protocols/komand/pub".into(),
+            topic_ignore: "APK.audio/System/Protocols/komand/ignore".into(),
+            prefer_short_scpi: false,
+            utc_offset_minutes: 0,
+        };
+        super::narrate(&rec, &config, "ok", "hello".into()).await;
+        let sent = rec.0.lock().unwrap();
+        assert_eq!(sent.len(), 1);
+        let (_, qos, retain, body) = &sent[0];
+        assert_eq!((*qos, *retain), (Qos::AtMostOnce, false));
+        assert!(String::from_utf8_lossy(body).contains("hello"));
     }
 }

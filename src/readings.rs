@@ -157,3 +157,34 @@ mod tests {
         assert_eq!(unquote("+1.0E+00"), "+1.0E+00");
     }
 }
+
+/// One reading as the contract's `ControlValue` envelope, serialised: what goes
+/// retained on `<device>/Reading/<Command>[/<field>]`. `origin` is
+/// `visa:<model>`; the value is the instrument's text, unconverted.
+pub fn envelope(model: &str, r: &Reading, at_ms: i64) -> Result<String, String> {
+    let doc = apkaudio_contracts::control_value::reading(
+        apkaudio_contracts::control_value::ControlValueValue::String(r.value.clone()),
+        r.unit.as_deref(),
+        at_ms,
+        &format!("visa:{model}"),
+    )?;
+    serde_json::to_string(&doc).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod envelope_tests {
+    use super::*;
+
+    #[test]
+    fn a_reading_is_the_contracts_envelope() {
+        let r = Reading { name: "VOLT".into(), value: "1.25E+00".into(), unit: Some("V".into()) };
+        let text = envelope("34401A", &r, 1_790_000_000_000).unwrap();
+        let back: apkaudio_contracts::control_value::ControlValue = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.schema_version, 1.0);
+        assert_eq!(back.origin.as_str(), "visa:34401A");
+        assert_eq!(back.unit.as_deref().map(|u| u.as_str()), Some("V"));
+        let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(doc["value"], "1.25E+00");
+        assert!(doc["ts"].as_str().unwrap().starts_with("2026-"));
+    }
+}

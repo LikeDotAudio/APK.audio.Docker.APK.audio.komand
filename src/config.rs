@@ -43,11 +43,15 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
     let section = conf.section(Some("komand")).ok_or("Missing [komand] section in config.ini")?;
     
     let enabled = section.get("enabled").unwrap_or("false").parse::<bool>().unwrap_or(false);
-    let topic = section.get("topic").unwrap_or("APK.audio/System/Protocols/komand").to_string();
+    // Defaults from the contract (audit #6), not hand-spelled: the protocols
+    // family builds `System/Protocols/komand[/pub|/ignore]`.
+    let proto = |path: &[&str]| apkaudio_contracts::topics::protocols("komand", path)
+        .expect("constant segments are legal topic levels");
+    let topic = section.get("topic").map(str::to_string).unwrap_or_else(|| proto(&[]));
     let topic_listen = section.get("topic_listen").map(str::to_string)
         .unwrap_or_else(apkaudio_contracts::topics::gui_wildcard);
-    let topic_publish = section.get("topic_publish").unwrap_or("APK.audio/System/Protocols/komand/pub").to_string();
-    let topic_ignore = section.get("topic_ignore").unwrap_or("APK.audio/System/Protocols/komand/ignore").to_string();
+    let topic_publish = section.get("topic_publish").map(str::to_string).unwrap_or_else(|| proto(&["pub"]));
+    let topic_ignore = section.get("topic_ignore").map(str::to_string).unwrap_or_else(|| proto(&["ignore"]));
     let prefer_short_scpi = section.get("prefer_short_scpi")
         .unwrap_or("false").parse::<bool>().unwrap_or(false);
     let utc_offset_minutes = section.get("utc_offset_minutes")

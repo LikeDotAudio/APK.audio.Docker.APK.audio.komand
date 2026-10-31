@@ -3,6 +3,7 @@
 //! Every call that touches the MQTT client: publishing the ledger and
 //! resolving pending intents onto instruments. The rest of `clock_ledger` is pure.
 
+use crate::mqtt::{Publisher, Qos};
 use super::ledger::ClockLedger;
 use super::tick_boxes::any_box_ticked;
 use super::verdict::{verdict, Restore};
@@ -32,12 +33,12 @@ pub const RESTORE_SETTLE: std::time::Duration = std::time::Duration::from_secs(3
 /// a second thing that can be stale. The topic and the retain flag are the
 /// contract's — an empty ledger clears the topic rather than leaving a
 /// document standing that describes a generator nobody put on the clock.
-pub async fn publish_armed_ledger(client: &rumqttc::AsyncClient, clocks: &ClockLedger) {
+pub async fn publish_armed_ledger(client: &impl Publisher, clocks: &ClockLedger) {
     let (topic, bytes, retain) = clocks.publication();
     let n = clocks.armed_count();
     // QoS 1, not 0: this is the record that survives the process, and losing
     // the write that clears it leaves the bus asserting an arm nobody holds.
-    if client.publish(&topic, rumqttc::QoS::AtLeastOnce, retain, bytes).await.is_err() {
+    if client.send(&topic, Qos::AtLeastOnce, retain, bytes).await.is_err() {
         eprintln!("   ⚠️  [KOMAND TIME] could not write the armed ledger to {topic} — \
                    the broker is down or reconnecting; the next change rewrites it");
         return;
@@ -62,7 +63,7 @@ pub async fn publish_armed_ledger(client: &rumqttc::AsyncClient, clocks: &ClockL
 /// intent that cannot be resolved yet WAITS rather than being dropped, and a
 /// browser opening the panel an hour later completes it.
 pub async fn restore_armed_clocks(
-    client: &rumqttc::AsyncClient,
+    client: &impl Publisher,
     config: &crate::config::Config,
     repo: &crate::repository::KomandRepository,
     clock: &crate::time_of_day::Clock,
