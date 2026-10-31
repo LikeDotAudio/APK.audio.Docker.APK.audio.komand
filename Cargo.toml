@@ -11,10 +11,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-# VERSIONED BESIDE THE PATH (audit 2026-10-30 #4): the path keeps the monorepo
-# build, `version` makes a contracts MINOR bump (contracts/VERSIONING.md) a
-# refused build here until this line is moved — a staged upgrade, not a silent one.
-apkaudio-contracts = { path = "../NODE.BareMetal/SRC/contracts/rust", version = "0.2" }
+# FROM THE SDK TAG (audit 2026-10-30 #4), like the plugins: a contracts change
+# reaches komand only when this tag is moved — a staged upgrade. The SDK is
+# public, so NODE.BareMetal's image (which builds this crate) fetches it with
+# the crates; Cargo.lock pins the tag's commit.
+apkaudio-contracts = { git = "https://github.com/LikeDotAudio/APK.plugin.SDK", tag = "sdk-v0.6" }
 tokio = { version = "1", features = ["full"] }
 rumqttc = "0.24.0"
 serde = { version = "1.0", features = ["derive"] }

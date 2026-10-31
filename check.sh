@@ -13,8 +13,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export KOMAND_REPO_PATH="${KOMAND_REPO_PATH:-$(cd ../INSTRUMENTS && pwd)}"
 echo "== KOMAND_REPO_PATH=$KOMAND_REPO_PATH"
-cargo test --locked --offline
-run() { cargo run --locked --offline -q -- "$@"; }
+cargo test --locked
+run() { cargo run --locked -q -- "$@"; }
 if [ "${KOMAND_STRICT:-0}" = 1 ]; then run check-tables --strict; else run check-tables | sed -n '1p;/^by kind/,/^$/p'; fi
 run build-links --check
 run build-trees --check
