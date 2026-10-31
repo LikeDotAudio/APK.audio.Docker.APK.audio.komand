@@ -23,7 +23,7 @@ The definition plane: turns a GUI control press on the bus into a vendor SCPI st
 | Coupling & Cohesion | 3 | Runtime only via the bus; contracts by SDK tag; in-image build and the INSTRUMENTS reports are deliberate and written down. |
 | Boundary Integrity | 3 | `rumqttc` only in `src/mqtt.rs`; verbs and the clock ledger take `&impl Publisher`. |
 | Duplication Control | 3 | Topics (incl. config defaults and the monitor) and the reading envelope come from the contract. |
-| Testing & Contracts | 2 | 99 tests incl. the panel `/config` fixture and the envelope; one local `./check.sh`. `check-tables --strict` still reports 82 findings no obtainable manual confirms (Needs owner, below). |
+| Testing & Contracts | 3 | 99 tests incl. the panel `/config` fixture and the envelope; one local `./check.sh`. `check-tables --strict` gates by default; only owner-accepted residue is allowed. |
 | Change management | 3 | Reading payload is the versioned `ControlValue`; contracts reach komand only when the SDK tag is moved here. |
 Score key: 3 meets the standard · 2 minor gaps · 1 significant gaps · 0 absent / violated.
 
@@ -31,6 +31,6 @@ Score key: 3 meets the standard · 2 minor gaps · 1 significant gaps · 0 absen
 1. **Good — contract-first topics.** [CONTRACTS.md](../CONTRACTS.md) separates "from the contract" vs "spelled in this crate"; the VISA reply filter, monitor, config defaults and the reading envelope come from `apkaudio-contracts`; heartbeat + Last Will from `heartbeat::heartbeat_lwt`.
 2. **Good — tunables in config.ini, no device lists in code**; `enabled` defaults false; retained value never fires a command (documented in README).
 3. **Good — smoke page present** — [SMOKE.md](../%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md); `captures/measure-the-rig.sh` is a real end-to-end probe.
-4. **Command tables fail `--strict` on 82 findings** (was 254). Research 2026-10-31 fixed what vendor manuals confirm (sources per model in `INSTRUMENTS/INSTRUMENT.*/<Model>/SOURCES.md`) and corrected two checker rules; the residue — 54641D 46 (its manual, Keysight's 54620/40-series Programmer's Guide, is behind Keysight's download form), Porta_one 10 (no Audio Precision Portable One GPIB command reference found), 4263A 7 (only 4263B documents found), 66101A–66104A 12 (3 each: `STAT:OPER <value>` and two VOLT:ALC/SENS:SOUR set entries the MPS guide shows are query-only), 34401A 6 (bare `RANG`, `:DB:REF`, `SENS:VOLT:NPLC`, `DATA:POIN? ALL`, `READ:ALL?` — nodes the user's guide pages read do not have), 6060B 1 (`MEAS:ALL?`, no such query) — **Needs owner** (manuals or bench). `./check.sh` reports them; `KOMAND_STRICT=1` gates.
+4. **Good — `--strict` is the default gate.** 254 findings were cleared (checker fixes, declared aliases, manual-cited table fixes, 23 commands retired with citations); the 59 left are owner-accepted residue with reasons in `src/tools/accepted_residue.json` (54641D: guide behind Keysight's form; Porta_one: no public reference; 4263A: no 4263A manual). A new finding or a stale allow-list entry fails `./check.sh`.
 
 Delivered and kept-by-design findings are recorded in [🌍Publishing/DELIVERY.md](../%F0%9F%8C%8DPublishing/DELIVERY.md).

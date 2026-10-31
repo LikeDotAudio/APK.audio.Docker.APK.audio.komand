@@ -1,0 +1,359 @@
+{
+  "_note": "Findings the owner accepted as residue. check-tables --strict passes on these and fails on any other finding, and on an entry here that no longer matches a finding (a fixed residue must leave this list). Read by src/tools/validate.rs (include_str!).",
+  "accepted": [
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Damp_Hpas",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Dchk_Unit",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Djit_Det",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Djit_Hpas",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Dno_Hpas",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Dost_Stdo",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Dthd_Hpas",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Dxt_Unit",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Mode",
+      "finding": "set/rig with no arg block",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "Porta_one",
+      "where": "set/Set_Rat_Mode",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): no public Audio Precision Portable One GPIB command reference exists (ap.com technical library carries the P1 user's manual, hardware only). See INSTRUMENTS/INSTRUMENT.Distortion/Porta_one/SOURCES.md"
+    },
+    {
+      "model": "4263A",
+      "where": "set/Set_Mode",
+      "finding": "set/rig with no arg block",
+      "reason": "Accepted residue pending owner confirmation (2026-10-31): no HP 4263A manual obtainable (only 4263B documents). See INSTRUMENTS/INSTRUMENT.LCR/4263A/SOURCES.md"
+    },
+    {
+      "model": "4263A",
+      "where": "set/Measurement_Function",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Accepted residue pending owner confirmation (2026-10-31): no HP 4263A manual obtainable (only 4263B documents). See INSTRUMENTS/INSTRUMENT.LCR/4263A/SOURCES.md"
+    },
+    {
+      "model": "4263A",
+      "where": "set/Trigger_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Accepted residue pending owner confirmation (2026-10-31): no HP 4263A manual obtainable (only 4263B documents). See INSTRUMENTS/INSTRUMENT.LCR/4263A/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Acquire_Mode",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Acquire_Mode_AVERage",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Acquire_Mode_HRESolution",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Acquire_Mode_NORMal",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Acquire_Mode_PEAK",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Acquire_Type",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/CH1_Coupling",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Channel_Coupling",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/CH2_Coupling",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Coupling",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Impedance",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Display_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_External_Impedance",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_External_Units",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Function_Operation",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Operation",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Function_Reference",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Source1",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Source2",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Window_FLATtop",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Window_HANNing",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Window_RECTangular",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Hardcopy_Format",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Marker_Mode",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Measure_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Mode",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Reference",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Can_Pattern_Id_Mode",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Can_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Edge_Slope",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Edge_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Edge_Source_CH1",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Edge_Source_CH2",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Edge_Source_EXT",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Glitch_Polarity",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Glitch_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Lin_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Mode",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Spi_Clock_Slope",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Sweep",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Tv_Mode",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Tv_Polarity",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Trigger_Tv_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Waveform_Format",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "set/Set_Waveform_Source",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    },
+    {
+      "model": "54641D",
+      "where": "rig/Setup_Trigger_Edge",
+      "finding": "enum with no choice list — nothing can generate a legal value",
+      "reason": "Owner-accepted residue (2026-10-31): the 54641D's own reference, Keysight's 54620/40-series Programmer's Guide (asset 9018-40679) and Programmer's Reference help file (9018-18242), is served only behind Keysight's download form; no public mirror. See INSTRUMENTS/INSTRUMENT.Oscilloscope/54641D/SOURCES.md"
+    }
+  ]
+}

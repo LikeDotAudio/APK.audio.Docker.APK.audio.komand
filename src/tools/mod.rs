@@ -200,9 +200,14 @@ pub fn verb_entries_in_file_order<'a>(table: &'a Value, verb: &str) -> Vec<(&'a 
         .unwrap_or_default()
 }
 
-/// The commands of one verb block, sorted by name. For generated artifacts.
+/// The commands of one verb block, sorted by name. For generated artifacts —
+/// so a RETIRED entry (`"retired": true`, the manual shows it does not exist)
+/// is left out: the reports list what can be sent.
 pub fn verb_entries<'a>(table: &'a Value, verb: &str) -> Vec<(&'a String, &'a Value)> {
-    let mut out = verb_entries_in_file_order(table, verb);
+    let mut out: Vec<_> = verb_entries_in_file_order(table, verb)
+        .into_iter()
+        .filter(|(_, e)| e.get("retired").and_then(|r| r.as_bool()) != Some(true))
+        .collect();
     out.sort_by(|a, b| a.0.cmp(b.0));
     out
 }

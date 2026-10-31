@@ -170,6 +170,16 @@ fn check(komand: &Path) -> (Vec<Finding>, BTreeMap<String, usize>) {
             for (name, e) in verb_entries_in_file_order(&table, verb) {
                 n += 1;
                 let where_ = format!("{verb}/{name}");
+                // A RETIRED ENTRY is a command the vendor manual shows does not
+                // exist (owner decision 2026-10-31). It still counts toward the
+                // model's command floor — retiring is not losing — but no other
+                // rule applies to it, and it must say why it was retired.
+                if e.get("retired").and_then(|r| r.as_bool()) == Some(true) {
+                    if str_field(e, "retired_because").trim().is_empty() {
+                        bad(&model, where_, "retired with no retired_because citation".into());
+                    }
+                    continue;
+                }
                 if let Some(first) = seen_names.get(name) {
                     bad(
                         &model,
@@ -434,6 +444,20 @@ fn same_command(a: &[AliasKey], b: &[AliasKey]) -> bool {
         })
 }
 
+/// `(model, where)` pairs the owner accepted, from accepted_residue.json.
+fn accepted_residue() -> Vec<(String, String)> {
+    let doc: Value = serde_json::from_str(include_str!("accepted_residue.json"))
+        .expect("accepted_residue.json parses");
+    doc["accepted"]
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| Some((r["model"].as_str()?.to_string(), r["where"].as_str()?.to_string())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub fn run(strict: bool, snapshot: Option<String>, against: Option<String>) -> i32 {
     let Some(komand) = super::komand_root() else {
         println!("❌ KOMAND tree not found; set KOMAND_REPO_PATH");
@@ -536,7 +560,34 @@ pub fn run(strict: bool, snapshot: Option<String>, against: Option<String>) -> i
         }
     }
 
-    if !findings.is_empty() && strict {
+    // OWNER-ACCEPTED RESIDUE: findings the owner chose to keep (no obtainable
+    // manual), listed with their reasons in src/tools/accepted_residue.json.
+    // --strict fails on anything else, and on an allow-list entry that no
+    // longer matches a finding (a fixed residue must leave the list).
+    let accepted = accepted_residue();
+    let unexpected: Vec<&Finding> = findings
+        .iter()
+        .filter(|(m, w, _)| !accepted.iter().any(|(am, aw)| am == m && aw == w))
+        .collect();
+    let stale: Vec<&(String, String)> = accepted
+        .iter()
+        .filter(|(am, aw)| !findings.iter().any(|(m, w, _)| m == am && w == aw))
+        .collect();
+    if strict {
+        println!(
+            "\nstrict: {} finding(s) accepted as owner residue, {} not accepted, {} stale allow-list entr(ies)",
+            findings.len() - unexpected.len(),
+            unexpected.len(),
+            stale.len()
+        );
+        for (m, w, msg) in &unexpected {
+            println!("   ❌ {m:<10} {w:<44} {msg}");
+        }
+        for (m, w) in &stale {
+            println!("   ❌ allow-list entry {m} {w} matches no finding — remove it");
+        }
+    }
+    if strict && (!unexpected.is_empty() || !stale.is_empty()) {
         1
     } else {
         0

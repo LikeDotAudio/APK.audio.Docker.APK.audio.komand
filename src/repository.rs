@@ -94,6 +94,11 @@ impl Command {
 #[derive(Debug, Deserialize)]
 struct Entry {
     scpi: String,
+    /// The vendor manual shows this command does not exist (owner decision
+    /// 2026-10-31). Kept in the table, cited in `retired_because`, never sent:
+    /// a retired name resolves like an undeclared one.
+    #[serde(default)]
+    retired: bool,
     #[serde(default, rename = "scpiFast")]
     scpi_fast: Option<String>,
     #[serde(default)]
@@ -249,6 +254,9 @@ impl KomandRepository {
                 // merge to resolve quietly: whichever won used to be decided by
                 // directory walk order, and on the Power modules that was the
                 // difference between addressing your slot and addressing slot 1.
+                if entry.retired {
+                    continue;
+                }
                 if let Some(prev) = bucket.get(&name) {
                     eprintln!("   ⚠️ [KOMAND REPO] {} declares '{}' twice ({} / {}) — keeping the first",
                               table.model, name, prev.verb, verb);
