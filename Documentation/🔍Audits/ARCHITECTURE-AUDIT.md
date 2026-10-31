@@ -31,7 +31,7 @@ Score key: 3 meets the standard · 2 minor gaps · 1 significant gaps · 0 absen
 1. **Good — contract-first topics.** [CONTRACTS.md](../CONTRACTS.md) separates "from the contract" vs "spelled in this crate"; the VISA reply filter, monitor, config defaults and the reading envelope come from `apkaudio-contracts`; heartbeat + Last Will from `heartbeat::heartbeat_lwt`.
 2. **Good — tunables in config.ini, no device lists in code**; `enabled` defaults false; retained value never fires a command (documented in README).
 3. **Good — smoke page present** — [SMOKE.md](../%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md); `captures/measure-the-rig.sh` is a real end-to-end probe.
-4. **Command tables fail `--strict`.** `check-tables --strict` reports 254 findings in the INSTRUMENTS `.komand` tables (120 enums with no choice list, 18 `scpiFast` not short forms, 9 nab without returns, aliases…). `./check.sh` reports them and gates only with `KOMAND_STRICT=1`. Open: table data work in INSTRUMENTS, per model.
+4. **Command tables fail `--strict`.** `check-tables --strict` reports 254 findings in the INSTRUMENTS `.komand` tables (120 enums with no choice list, 18 `scpiFast` not short forms, 9 nab without returns, aliases…). `./check.sh` reports them and gates only with `KOMAND_STRICT=1`. **Needs owner**: per-model SCPI facts from the manuals or the bench (not guessable); table data work in INSTRUMENTS.
 5. **Contracts by git tag.** Waiting on owner: the next SDK tag (komand uses contracts 0.2.0 APIs); until then `path` + `version = "0.2"` stages upgrades.
 
 Delivered and kept-by-design findings are recorded in [🌍Publishing/DELIVERY.md](../%F0%9F%8C%8DPublishing/DELIVERY.md).
