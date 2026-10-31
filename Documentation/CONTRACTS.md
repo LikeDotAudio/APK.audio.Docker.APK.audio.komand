@@ -21,7 +21,9 @@ Checked against `src/` on 2026-10-30.
 | `APK.audio/System/Protocols/visa/Device/+/+/+/Reply` (in) | `topics::visa_reply_wildcard()` | `src/mqtt.rs` |
 | `<device>/Reading/<Command>[/<field>]` | yes — a reading is state | `src/readings.rs`, `reading_topic` |
 | `<target>` (`…/Write`) or `config.topic_publish` | no — a command is an event | `src/verbs/mod.rs` |
-| `<config.topic>/Activity`, `<config.topic>/monitor/{in,out}` | no | `src/verbs/mod.rs`, `src/mqtt.rs` |
+| `<config.topic>/Activity` | no | `src/verbs/mod.rs` |
+| `APK.audio/Komand/monitor/{in,out}` (`topics::komand_monitor`) | no | `src/verbs/mod.rs`, `src/mqtt.rs` |
+| `…/Protocols/komand/incoming/selftest{,_result,_report}` (`self_test::Report::publications`) | yes | `src/self_test.rs` |
 
 This agent does **not** use the `incoming/{leaf}` / `outgoing/{leaf}` mailbox shape the protocol crates use; an
 earlier version of this file said it did.

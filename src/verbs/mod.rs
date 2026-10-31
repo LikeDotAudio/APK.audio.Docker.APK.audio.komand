@@ -313,10 +313,13 @@ pub async fn dispatch(
         eprintln!("   ❌ [KOMAND MQTT] Failed to relay {} command: {}", verb, e);
     }
 
-    let monitor_out = format!("{}/monitor/out", config.topic);
-    let _ = client
-        .publish(monitor_out, rumqttc::QoS::AtMostOnce, false, scpi.as_bytes())
-        .await;
+    // The mirror's location is the contract's `komandMonitor` leaf, not a
+    // suffix on `config.topic` (BM-06).
+    if let Ok((_, monitor_out)) = crate::self_test::monitor_topics() {
+        let _ = client
+            .publish(monitor_out, rumqttc::QoS::AtMostOnce, false, scpi.as_bytes())
+            .await;
+    }
 }
 
 /// Drop a decimal point that carries no information.

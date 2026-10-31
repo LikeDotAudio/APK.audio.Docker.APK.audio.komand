@@ -212,6 +212,18 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     eprintln!("   🕰️  [KOMAND AGENT] Subscribing to the time signal: {}", crate::time_of_day::MARK_TOPIC);
     client.subscribe(crate::time_of_day::MARK_TOPIC, QoS::AtMostOnce).await?;
 
+    // THE SELF-TEST MAILBOX. KOMAND is not hosted by apk-plugin-runner, so
+    // this session is the only thing that can answer `outgoing/selftest` and
+    // `outgoing/selftest_run` for it — see self_test.rs (BM-07).
+    let mut selftest_register = apkaudio_contracts::self_test::Engagement::new();
+    for input in crate::self_test::inputs()? {
+        eprintln!("   🧪 [KOMAND AGENT] Subscribing to self-test input: {}", input);
+        client.subscribe(&input, QoS::AtLeastOnce).await?;
+    }
+
+    // The monitor mirror, from the contract builder (BM-06).
+    let (monitor_in, _) = crate::self_test::monitor_topics()?;
+
     let mut topic_configs: HashMap<String, crate::models::KomandHandler> = HashMap::new();
 
     let mut clock = crate::time_of_day::Clock::new(config.utc_offset_minutes);
@@ -323,6 +335,13 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 let payload = String::from_utf8_lossy(&p.payload);
                 let payload_str = payload.to_string();
 
+                if let Some(out) = crate::self_test::respond(&mut selftest_register, &p.topic, &payload_str, p.retain) {
+                    for (topic, body, retain) in out {
+                        let _ = client.publish(topic, QoS::AtLeastOnce, retain, body).await;
+                    }
+                    continue;
+                }
+
                 // The time signal, and nothing else this agent does. Read
                 // before the retained guard below, because this one IS state:
                 // the mark is published retained on purpose, and the field
@@ -412,7 +431,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 // }
 
                 // 1. Publish incoming command to monitor
-                let monitor_in = format!("{}/monitor/in", config.topic);
+                let monitor_in = monitor_in.clone();
                 let client_clone = client.clone();
                 let payload_clone = payload.to_string();
                 tokio::spawn(async move {

@@ -26,7 +26,9 @@ KOMAND — the definition plane. One Rust binary, `apkaudio-komand`, with two jo
 | `<device>/Reading/<Command>[/<field>]` | out | yes | `{"schemaVersion":1,"value",…,"unit","origin":"visa:<model>"}` |
 | `config.topic_publish` (`APK.audio/System/Protocols/komand/pub`) | out | no | the enveloped command, for a handler that names no `target` |
 | `APK.audio/System/Protocols/komand/Activity` | out | no | one narration line per press or refusal (`level`, `message`, optional `control_topic`) |
-| `APK.audio/System/Protocols/komand/monitor/in`, `…/monitor/out` | out | no | every GUI payload seen / every SCPI sent |
+| `APK.audio/Komand/monitor/in`, `…/monitor/out` | out | no | every GUI payload seen / every SCPI sent — built by `topics::komand_monitor`, the contract's `komandMonitor` leaf |
+| `APK.audio/System/Protocols/komand/outgoing/selftest`, `…/outgoing/selftest_run` | in | yes / no | the self-test inputs; answered on this session by `src/self_test.rs` (engage first, then run) |
+| `APK.audio/System/Protocols/komand/incoming/selftest{,_result,_report}` | out | yes | the withdrawal and the verdict + per-check table (`apkaudio_contracts::self_test`) |
 | `APK.audio/Komand/Clock/Armed` | in + out | yes | the ledger of generators following the TIME OF DAY clock, re-read at connect |
 | `APK.audio/Time/Mark` | in | yes | `TIME.SynchNTP-NRCtimeSignal`'s measured `offsetMs` (only that field is read) |
 | `APK.audio/System/Agents/komand` | out | yes | `AgentHeartbeat` every `BEAT_INTERVAL_MS`, with a Last Will |
@@ -40,7 +42,7 @@ The four verbs are **DO** (no argument), **SET** (one value through a converter)
 ## Run and test
 
 ```bash
-cargo test --offline                                   # 88 tests
+cargo test --offline                                   # 96 tests
 cargo run -- --help
 cargo run -- check-tables [--strict] [--snapshot F] [--against F]
 cargo run -- build-links  [--check]   # knownDevices.json → tables
@@ -49,7 +51,7 @@ cargo run -- build-list   [--check]   # _komand/CommandList.csv + .xlsx
 cargo run -- crossref [TYPE] [-v] [--emit]
 ```
 
-Measured 2026-10-30: 88 of 88 tests pass from this folder with no environment, `check-tables` reports 3 771 commands across 16 models, and `build-list`, `build-trees` and `build-links --check` all report current.
+Measured 2026-10-30: 96 of 96 tests pass from this folder with no environment, `check-tables` reports 3 771 commands across 16 models, and `build-list`, `build-trees` and `build-links --check` all report current.
 
 Other folders:
 

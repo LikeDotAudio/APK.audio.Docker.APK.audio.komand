@@ -15,7 +15,7 @@ To ship a change: `PODS/POD.manager/MANAGER.Docktor/K8/up-stack.sh NODE.BareMeta
 ## Tested
 
 ```bash
-cargo test --offline          # 88 tests; no env needed in a checkout
+cargo test --offline          # 96 tests; no env needed in a checkout
 cargo run -- check-tables     # 3 771 commands, 16 models
 cargo run -- build-list  --check
 cargo run -- build-trees --check
