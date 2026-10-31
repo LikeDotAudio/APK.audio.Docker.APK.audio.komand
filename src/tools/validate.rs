@@ -163,7 +163,7 @@ fn check(komand: &Path) -> (Vec<Finding>, BTreeMap<String, usize>) {
         }
 
         let mut seen_names: BTreeMap<String, String> = BTreeMap::new();
-        let mut per_verb_scpi: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        let mut per_verb_scpi: BTreeMap<String, Vec<(Vec<AliasKey>, String)>> = BTreeMap::new();
         let mut n = 0;
 
         for verb in VERBS {
@@ -185,20 +185,40 @@ fn check(komand: &Path) -> (Vec<Finding>, BTreeMap<String, usize>) {
                     continue;
                 }
 
-                let head = scpi
-                    .split(';')
-                    .map(statement_head)
-                    .collect::<Vec<_>>()
-                    .join(";");
+                // AN ALIAS SENDS THE SAME THING: the same node AND the same
+                // literal arguments. `OUTP ON` and `OUTP OFF` are one node with
+                // two values of its boolean (SCPI-99 Vol 1 §7.3, "Boolean
+                // program data"; every vendor manual writes OUTPut {OFF|ON}),
+                // so two `do` presses that differ only in a literal argument
+                // are two commands, not an alias. Placeholders (`<x>`) still
+                // count as "no literal", so two `set`s on one node collide.
+                let head: Vec<AliasKey> = scpi.split(';').map(alias_key).collect();
+                // A DECLARED ALIAS IS NOT A FINDING. Two names that send the
+                // same command are legitimate (a panel may address either),
+                // as long as the table says which is the alias:
+                // `"alias_of": "<first name>"` on the later entry. The first
+                // name on a node is the canonical one.
                 let slot = per_verb_scpi.entry(verb.to_string()).or_default();
-                if let Some(other) = slot.get(&head) {
-                    bad(
+                let alias_of = str_field(e, "alias_of");
+                let first = slot.iter().find(|(k, _)| same_command(k, &head)).map(|(_, n)| n.clone());
+                match first.as_ref() {
+                    Some(first) if alias_of == first.as_str() => {}
+                    Some(first) => bad(
                         &model,
                         where_.clone(),
-                        format!("same SCPI node as '{other}' — one is an alias"),
-                    );
+                        format!("same SCPI node as '{first}' — one is an alias (declare \"alias_of\": \"{first}\")"),
+                    ),
+                    None => {
+                        if !alias_of.is_empty() {
+                            bad(
+                                &model,
+                                where_.clone(),
+                                format!("alias_of '{alias_of}' is not an earlier {verb} on the same SCPI node"),
+                            );
+                        }
+                        slot.push((head, name.clone()));
+                    }
                 }
-                slot.insert(head, name.clone());
 
                 if str_field(e, "description").trim().is_empty() {
                     bad(&model, where_.clone(), "no description".into());
@@ -299,27 +319,23 @@ fn check(komand: &Path) -> (Vec<Finding>, BTreeMap<String, usize>) {
                     // Per STATEMENT: a chained template holds several, and
                     // checking only the first compared statement 1 against the
                     // whole chain.
-                    for st in fast.split(';') {
-                        let got = statement_head(st).trim_start_matches(':').to_string();
-                        let expected: String = got
-                            .split(':')
-                            .map(|p| {
-                                if p.is_empty() || p.contains('<') {
-                                    p.to_string()
-                                } else {
-                                    short_keyword(p)
-                                }
-                            })
-                            .collect::<Vec<_>>()
-                            .join(":");
-                        if expected.trim_end_matches('?') != got.trim_end_matches('?') {
-                            bad(
-                                &model,
-                                where_.clone(),
-                                "scpiFast is not the short form of its keywords".into(),
-                            );
-                            break;
-                        }
+                    //
+                    // THE SHORT FORM IS THE LONG FORM'S CAPITALS. Every vendor
+                    // guide states the rule (Rigol MSO1000Z/DS1000Z
+                    // Programming Guide p.1-6 "Command Abbreviation": "all the
+                    // capital letters in the command must be written
+                    // completely"; SCPI-99 Vol 1 §6.2.1), so `scpiFast` is
+                    // checked against the capitals of the SAME keyword in
+                    // `scpi` — `DURATion` is `DURAT`, not the 4-letter guess an
+                    // all-caps word would get. Only where `scpi` gives no
+                    // capitals to read (a keyword written all in caps) does the
+                    // generic SCPI truncation apply.
+                    if !fast_is_short_form(scpi, fast) {
+                        bad(
+                            &model,
+                            where_.clone(),
+                            "scpiFast is not the short form of its keywords".into(),
+                        );
                     }
                 }
             }
@@ -338,6 +354,84 @@ fn fmt_num(v: f64) -> String {
     } else {
         format!("{v}")
     }
+}
+
+/// Is every keyword of `fast` the short form of the matching keyword of
+/// `scpi`? Statement by statement, keyword by keyword; an index (`CHANnel1`)
+/// and a placeholder (`CHAN<n>`) are kept as they are.
+fn fast_is_short_form(scpi: &str, fast: &str) -> bool {
+    let long: Vec<&str> = scpi.split(';').collect();
+    let short: Vec<&str> = fast.split(';').collect();
+    if long.len() != short.len() {
+        return false;
+    }
+    long.iter().zip(&short).all(|(l, f)| {
+        let lh = statement_head(l);
+        let fh = statement_head(f);
+        let lk: Vec<&str> = lh.trim_start_matches(':').trim_end_matches('?').split(':').collect();
+        let fk: Vec<&str> = fh.trim_start_matches(':').trim_end_matches('?').split(':').collect();
+        lk.len() == fk.len()
+            && lk.iter().zip(&fk).all(|(l, f)| {
+                if l.contains('<') || f.contains('<') {
+                    // `CHANnel<n>` -> `CHAN<n>`: the word before the placeholder.
+                    let (lw, lt) = l.split_at(l.find('<').unwrap_or(l.len()));
+                    let (fw, ft) = f.split_at(f.find('<').unwrap_or(f.len()));
+                    return lt == ft && short_keyword(lw).eq_ignore_ascii_case(fw);
+                }
+                short_keyword(l).eq_ignore_ascii_case(f)
+            })
+    })
+}
+
+/// One SCPI statement as alias detection sees it: its keywords as written
+/// (the `?` kept on the last) and its literal arguments, upper-cased. A
+/// `<placeholder>` argument is not literal and contributes nothing.
+#[derive(Debug, Clone)]
+struct AliasKey {
+    keywords: Vec<String>,
+    literals: Vec<String>,
+}
+
+fn alias_key(statement: &str) -> AliasKey {
+    let s = statement.trim();
+    let head = statement_head(s);
+    let keywords = head.trim_start_matches(':').split(':').map(str::to_string).collect();
+    let literals = s[head.len()..]
+        .split([' ', ','])
+        .map(str::trim)
+        .filter(|a| !a.is_empty() && !a.contains('<') && !a.contains('{'))
+        .map(|a| a.to_ascii_uppercase())
+        .collect();
+    AliasKey { keywords, literals }
+}
+
+/// Two keywords name the same node level. Mixed case carries its own short
+/// form (the capitals), so `OUTPut` = `OUTP` = `OUTPUT`; two keywords written
+/// ALL in capitals are compared as written, because a vendor that writes
+/// `SLOPA` and `SLOPB` (Rigol, :TRIGger:DELay) means two nodes, and the
+/// generic 4-letter truncation would merge them.
+fn same_keyword(a: &str, b: &str) -> bool {
+    let caps = |w: &str| !w.chars().any(|c| c.is_lowercase());
+    if a.eq_ignore_ascii_case(b) {
+        return true;
+    }
+    match (caps(a), caps(b)) {
+        (true, true) => false,
+        (false, false) => short_keyword(a).eq_ignore_ascii_case(&short_keyword(b)),
+        (true, false) => a.eq_ignore_ascii_case(&short_keyword(b)),
+        (false, true) => b.eq_ignore_ascii_case(&short_keyword(a)),
+    }
+}
+
+/// Two commands send the same thing: every statement is the same node with the
+/// same literal arguments.
+fn same_command(a: &[AliasKey], b: &[AliasKey]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.literals == y.literals
+                && x.keywords.len() == y.keywords.len()
+                && x.keywords.iter().zip(&y.keywords).all(|(p, q)| same_keyword(p, q))
+        })
 }
 
 pub fn run(strict: bool, snapshot: Option<String>, against: Option<String>) -> i32 {
@@ -433,8 +527,11 @@ pub fn run(strict: bool, snapshot: Option<String>, against: Option<String>) -> i
         by_model.sort_by(|a, b| b.1.cmp(&a.1));
         let rendered: Vec<String> = by_model.iter().map(|(m, c)| format!("'{m}': {c}")).collect();
         println!("\nby model: {{{}}}", rendered.join(", "));
-        println!("\nfirst 25:");
-        for (m, w, msg) in findings.iter().take(25) {
+        // KOMAND_ALL_FINDINGS=1 lists every finding (the research worklist);
+        // the default stays a readable first 25.
+        let all = std::env::var("KOMAND_ALL_FINDINGS").is_ok_and(|v| v == "1");
+        println!("\n{}:", if all { "all findings" } else { "first 25" });
+        for (m, w, msg) in findings.iter().take(if all { usize::MAX } else { 25 }) {
             println!("   {m:<10} {w:<44} {msg}");
         }
     }
@@ -448,7 +545,7 @@ pub fn run(strict: bool, snapshot: Option<String>, against: Option<String>) -> i
 
 #[cfg(test)]
 mod tests {
-    use super::{check, short_keyword};
+    use super::{alias_key, check, fast_is_short_form, same_command, short_keyword};
     use std::collections::BTreeMap;
 
     /// The regression this whole tool was commissioned for, as the thing that
@@ -509,6 +606,27 @@ mod tests {
              fell, so a whole model has left the tree",
             floor = floor.total
         );
+    }
+
+    #[test]
+    fn the_short_form_is_read_off_the_long_forms_capitals() {
+        assert!(fast_is_short_form(":TRIGger:DURATion:SOURce <s>", ":TRIG:DURAT:SOUR <s>"));
+        assert!(fast_is_short_form(":CURSor:MANual:IXDELta?", ":CURS:MAN:IXDEL?"));
+        assert!(fast_is_short_form("CHANnel<n>:COUPling <c>", "CHAN<n>:COUP <c>"));
+        assert!(fast_is_short_form("CALCulate:LLINe1 <x>", "CALC:LLIN1 <x>"));
+        assert!(!fast_is_short_form("MARKer:X1Position <p>", "MARK:X1Position <p>"));
+        assert!(!fast_is_short_form("A:B;C:D", "A:B"));
+    }
+
+    #[test]
+    fn an_alias_is_the_same_node_and_the_same_literal_arguments() {
+        let same = |a: &str, b: &str| same_command(&[alias_key(a)], &[alias_key(b)]);
+        assert!(!same("OUTP ON", "OUTP OFF"));
+        assert!(same("OUTPut ON", "OUTP on"));
+        assert!(same(":VOLTage <v>", "VOLT <level>"));
+        assert!(same("CALC:LLINe1 <x>", "CALC:LLIN1 <y>"));
+        assert!(same(":SENSE:POWer?", ":SENSe:POWer?"));
+        assert!(!same(":TRIGger:DELay:SLOPA <v>", ":TRIGger:DELay:SLOPB <v>"));
     }
 
     #[test]
