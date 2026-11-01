@@ -234,8 +234,16 @@ fn check(komand: &Path) -> (Vec<Finding>, BTreeMap<String, usize>) {
                     bad(&model, where_.clone(), "no description".into());
                 }
 
-                // A verb must match the shape of its template.
-                let q = scpi.contains('?');
+                // A verb must match the shape of its template. A HOYI frame
+                // reply is a question with no '?': the N9340B's undocumented
+                // `:DEBug:REMote TRACe1` answers with one binary frame, and the
+                // VISA plugin reads it (its `reply_without_query`).
+                let frame = e
+                    .get("returns")
+                    .and_then(|r| r.get("type"))
+                    .and_then(|t| t.as_str())
+                    == Some("HOYI");
+                let q = scpi.contains('?') || frame;
                 if verb == "nab" && !q {
                     bad(&model, where_.clone(), "in nab but asks nothing".into());
                 }
@@ -252,7 +260,7 @@ fn check(komand: &Path) -> (Vec<Finding>, BTreeMap<String, usize>) {
                     match r.and_then(|r| r.as_object()) {
                         None => bad(&model, where_.clone(), "nab with no returns block".into()),
                         Some(r) => {
-                            let want = scpi.matches('?').count() as u64;
+                            let want = if frame { 1 } else { scpi.matches('?').count() as u64 };
                             let got = r.get("count").and_then(|c| c.as_u64());
                             if got != Some(want) {
                                 bad(
