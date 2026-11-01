@@ -92,6 +92,19 @@ mod tests {
         assert_eq!(c.topic_listen, "APK.audio/Gui/Bench/#");
     }
 
+    /// The manifest the binary compiles in parses, names its loopback port
+    /// (NODE.BareMetal agents.json `komand` must say the same 8235) and lists
+    /// every key of config.ini's [komand] (ROAD-3478).
+    #[test]
+    fn the_compiled_in_manifest_parses_and_reads_every_config_key() {
+        let manifest = apkaudio_contracts::embedded_manifest!().expect("agent.toml parses");
+        assert_eq!(manifest.name, "komand");
+        assert_eq!(manifest.telemetry_port, 8235);
+        let config = apk_plugin_runner::ini_to_json(include_str!("../config.ini"));
+        let keys: Vec<&str> = config["komand"].as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(manifest.unread_config_keys(keys), Some(0), "a [komand] key nothing reads");
+    }
+
     #[test]
     fn the_shipped_config_listens_where_the_gui_publishes() {
         let c = load_config(concat!(env!("CARGO_MANIFEST_DIR"), "/config.ini")).unwrap();

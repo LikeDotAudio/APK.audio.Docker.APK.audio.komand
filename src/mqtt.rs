@@ -64,7 +64,11 @@ impl Publisher for AsyncClient {
             Qos::AtMostOnce => QoS::AtMostOnce,
             Qos::AtLeastOnce => QoS::AtLeastOnce,
         };
-        self.publish(topic.into(), qos, retain, payload.into()).await.map_err(|e| e.to_string())
+        // COUNTED (ROAD-3478): every verb, narration and ledger publish goes
+        // through here, so a refused one is a `publish_failures` on /telemetry.
+        let sent = self.publish(topic.into(), qos, retain, payload.into()).await;
+        apk_plugin_runner::loopback::published(sent.is_ok());
+        sent.map_err(|e| e.to_string())
     }
 }
 
@@ -211,9 +215,10 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 // anyway is deliberate: the loop reconnects, and the next beat
                 // is what tells the bus this agent came back.
                 Ok(bytes) => {
-                    let _ = beat_client
+                    apk_plugin_runner::loopback::published(beat_client
                         .publish(&beat_topic, QoS::AtLeastOnce, true, bytes)
-                        .await;
+                        .await
+                        .is_ok());
                 }
                 Err(e) => error!("AgentHeartbeat serialise failed: {e:?}"),
             }
@@ -379,7 +384,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
 
                 if let Some(out) = crate::self_test::respond(&mut selftest_register, &p.topic, &payload_str, p.retain) {
                     for (topic, body, retain) in out {
-                        let _ = client.publish(topic, QoS::AtLeastOnce, retain, body).await;
+                        apk_plugin_runner::loopback::published(client.publish(topic, QoS::AtLeastOnce, retain, body).await.is_ok());
                     }
                     continue;
                 }
@@ -430,6 +435,9 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                         if let Some((base, model)) = crate::readings::device_base_and_model(&p.topic) {
                             match repo.command_for_scpi(&model, scpi) {
                                 Some(cmd_name) => {
+                                    // An instrument reply attributed to one of
+                                    // its commands: a packet (ROAD-3478).
+                                    apk_plugin_runner::loopback::packet_received();
                                     let cmd_name = cmd_name.to_string();
                                     let found = crate::readings::decompose(&repo, &model, &cmd_name, raw);
                                     if found.is_empty() {
@@ -457,9 +465,10 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                                         // opened an hour later must find the
                                         // instrument's last answer waiting for
                                         // it rather than a blank control.
-                                        let _ = client
+                                        apk_plugin_runner::loopback::published(client
                                             .publish(&topic, QoS::AtMostOnce, true, doc.to_string().as_bytes())
-                                            .await;
+                                            .await
+                                            .is_ok());
                                         eprintln!("   📥 [KOMAND READING] {} = {}{}", topic, r.value,
                                                   r.unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default());
                                     }
@@ -485,7 +494,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 let client_clone = client.clone();
                 let payload_clone = payload.to_string();
                 tokio::spawn(async move {
-                    let _ = client_clone.publish(&monitor_in, QoS::AtMostOnce, false, payload_clone.as_bytes()).await;
+                    apk_plugin_runner::loopback::published(client_clone.publish(&monitor_in, QoS::AtMostOnce, false, payload_clone.as_bytes()).await.is_ok());
                 });
 
                 // 2. Deserialize payload
@@ -569,6 +578,9 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                                 }
                             }
                             eprintln!("   📡 [KOMAND MQTT] ⮜ RX EXECUTE: {} -> {}", p.topic, payload);
+                            // A live press taken to execute — not a retained
+                            // replay, not a release edge: a packet (ROAD-3478).
+                            apk_plugin_runner::loopback::packet_received();
                             
                             if !komand.enable {
                                 eprintln!("   ⚠️ [KOMAND] komand_handler is disabled for command '{}'. Skipping.", komand.command);

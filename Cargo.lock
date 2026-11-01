@@ -74,6 +74,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "apk-plugin-runner"
+version = "2.0.0"
+source = "git+https://github.com/LikeDotAudio/APK.plugin.SDK?tag=sdk-v2.0#8eb38577c7394bc9a0cb1e56afb45ed5b00b1658"
+dependencies = [
+ "apkaudio-contracts",
+ "libc",
+ "rumqttc",
+ "serde_json",
+]
+
+[[package]]
 name = "apkaudio-contracts"
 version = "2.0.0"
 source = "git+https://github.com/LikeDotAudio/APK.plugin.SDK?tag=sdk-v2.0#8eb38577c7394bc9a0cb1e56afb45ed5b00b1658"
@@ -87,6 +98,7 @@ dependencies = [
 name = "apkaudio-komand"
 version = "2.0.0"
 dependencies = [
+ "apk-plugin-runner",
  "apkaudio-contracts",
  "clap",
  "csv",

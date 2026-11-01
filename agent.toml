@@ -1,0 +1,32 @@
+# Part of the APK.audio project — http://APK.audio — made by Anthony Kuzub
+# MIT Licence. Free, for everyone, for ever. Full text in LICENSE at the root.
+#
+# WHAT THIS AGENT IS, compiled into apkaudio-komand by
+# `apk_plugin_runner::__declare_manifest!("agent.toml")` in src/main.rs
+# (ROAD-3472/3478). komand is not on the runner's serve(); it links
+# apk-plugin-runner only for the loopback telemetry server, so the document is
+# the plugins' own, byte for byte. Not read at run time: the image carries the
+# binary, not this file.
+
+[agent]
+name = "komand"
+kind = "service"
+title = "GUI intent to vendor SCPI, the definition plane"
+status = "live"
+summary = "Turns GUI control presses into vendor SCPI for the discovered instrument, and publishes each instrument reply as named, retained readings."
+
+[telemetry]
+# GET /status and GET /telemetry on 127.0.0.1:8235. NODE.BareMetal runs komand
+# as a roster agent on host networking, and agents.json `komand` names the same
+# port (`"telemetry": {"port": 8235}`). `running` until the first request,
+# `serving` after: a packet is one GUI control press komand executes (RX
+# EXECUTE: live, not a retained replay, the truthy edge of a momentary) or one
+# instrument reply it attributes — not the retained /config and value traffic
+# it only caches. APK_TELEMETRY_PORT moves it; 0 turns it off.
+port = 8235
+
+[config]
+# Every key of config.ini's [komand] that code reads — all seven by
+# src/config.rs load_config. A key added there and not here is counted in
+# `unread_config_keys`.
+reads = ["enabled", "topic", "topic_listen", "topic_publish", "topic_ignore", "prefer_short_scpi", "utc_offset_minutes"]

@@ -123,6 +123,16 @@ async fn main() {
         return;
     }
 
+    // THE LOOPBACK TELEMETRY (ROAD-3478): GET /status and GET /telemetry on
+    // 127.0.0.1 at agent.toml's port (8235; agents.json `komand` names the same
+    // one), served by apk-plugin-runner's loopback — the same document every
+    // plugin serves. `running` until the first executed press or attributed
+    // reply (mqtt.rs), `serving` after. A taken port is said on stderr and
+    // komand runs on; the supervisor then reads `unknown`, which is the truth.
+    apk_plugin_runner::__declare_manifest!("agent.toml");
+    let config_text = std::fs::read_to_string("config.ini").unwrap_or_default();
+    apk_plugin_runner::loopback::start("komand", &apk_plugin_runner::ini_to_json(&config_text));
+
     // Load the KOMAND Repository. Phase 0 item 1: never a hard-coded path —
     // KOMAND_REPO_PATH wins, else walk up from cwd until the tree is found, so
     // the agent works from apkaudio-komand/, APK:BareMetal/backend/, or the repo root.
@@ -138,6 +148,7 @@ async fn main() {
     // Start the MQTT client loop which acts as the hub
     if let Err(e) = mqtt::start_mqtt_client(app_config, repo).await {
         error!("MQTT client encountered a fatal error: {:?}", e);
+        apk_plugin_runner::loopback::fatal(format!("MQTT client: {e:?}"));
     }
 }
 
