@@ -289,6 +289,25 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     // The monitor mirror, from the contract builder (BM-06).
     let (monitor_in, _) = crate::self_test::monitor_topics()?;
 
+    // EVERY SUBSCRIPTION ABOVE, again on every reconnect. A broker session
+    // that dropped (2026-11-05 00:16, `AwaitPingResp`) comes back with none of
+    // them: KOMAND kept publishing and heard nothing — no replies, so no
+    // readings — until it was restarted. The NMOS bridge learned this in
+    // 2026-09; this is the same rule here.
+    let mut resubscribe: Vec<(String, QoS)> = vec![
+        (listen_topic.to_string(), QoS::AtMostOnce),
+        (reply_filter.clone(), QoS::AtMostOnce),
+        (armed_ledger_topic.clone(), QoS::AtLeastOnce),
+        (crate::time_of_day::MARK_TOPIC.to_string(), QoS::AtMostOnce),
+    ];
+    if refresh_on {
+        resubscribe.push((reading_filter.clone(), QoS::AtMostOnce));
+    }
+    for input in crate::self_test::inputs()? {
+        resubscribe.push((input, QoS::AtLeastOnce));
+    }
+    let mut connected_before = false;
+
     let mut topic_configs: HashMap<String, crate::models::KomandHandler> = HashMap::new();
 
     let mut clock = crate::time_of_day::Clock::new(config.utc_offset_minutes);
@@ -775,6 +794,17 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
 
             Ok(Event::Incoming(Incoming::ConnAck(_))) => {
                 eprintln!("   ✅ [KOMAND AGENT] Connected successfully to the MQTT broker.");
+                // The first session got the subscriptions above; every later
+                // one has none. `try_`: this IS the loop that drains the queue.
+                if connected_before {
+                    for (topic, qos) in &resubscribe {
+                        if let Err(e) = client.try_subscribe(topic.as_str(), *qos) {
+                            error!("cannot resubscribe {topic}: {e:?}");
+                        }
+                    }
+                    eprintln!("   🔁 [KOMAND AGENT] reconnected — {} subscription(s) renewed", resubscribe.len());
+                }
+                connected_before = true;
             }
             Ok(_) => {} // Ignore other MQTT events
             Err(e) => {
