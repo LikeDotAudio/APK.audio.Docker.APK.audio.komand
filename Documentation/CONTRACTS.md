@@ -19,7 +19,9 @@ Checked against `src/` on 2026-10-30.
 |---|---|---|
 | `APK.audio/Gui/#` (in, `[komand] topic_listen`, default `topics::gui_wildcard()`) | — | `src/config.rs`, `src/mqtt.rs` |
 | `APK.audio/System/Protocols/visa/Device/+/+/+/Reply` (in) | `topics::visa_reply_wildcard()` | `src/mqtt.rs` |
-| `<device>/Reading/<Command>[/<field>]` | yes — a reading is state; payload the contract's `ControlValue` (`readings::envelope`) | `src/readings.rs`, `reading_topic` |
+| `<device>/Reading/<Command>[/<field>]` | yes — a reading is state; payload the contract's `ControlValue` (`readings::envelope`), `value` a string, or a boolean for a declared SCPI `BOOL` | `src/readings.rs`, `reading_topic` |
+| `APK.audio/System/Protocols/visa/Device/+/+/+/Reading/#` (in, only with the refresh on) | `topics::visa_reading_wildcard()` | `src/mqtt.rs`, `src/refresh.rs` |
+| `<device>/Write` (refresh, every `refresh_seconds`) | no — a query is an instant | `src/mqtt.rs` |
 | `<target>` (`…/Write`) or `config.topic_publish` | no — a command is an event | `src/verbs/mod.rs` |
 | `<config.topic>/Activity` | no | `src/verbs/mod.rs` |
 | `APK.audio/Komand/monitor/{in,out}` (`topics::komand_monitor`) | no | `src/verbs/mod.rs`, `src/mqtt.rs` |
