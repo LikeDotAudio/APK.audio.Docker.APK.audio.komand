@@ -559,6 +559,8 @@ mod refusal_tests {
             topic_ignore: String::new(),
             prefer_short_scpi: false,
             utc_offset_minutes: 0,
+            refresh_seconds: 0,
+            refresh_never: String::new(),
         }
     }
 
@@ -895,6 +897,8 @@ mod publisher_seam {
             topic_ignore: "APK.audio/System/Protocols/komand/ignore".into(),
             prefer_short_scpi: false,
             utc_offset_minutes: 0,
+            refresh_seconds: 0,
+            refresh_never: String::new(),
         };
         super::narrate(&rec, &config, "ok", "hello".into()).await;
         let sent = rec.0.lock().unwrap();

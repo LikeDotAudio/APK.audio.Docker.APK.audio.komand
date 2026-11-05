@@ -244,6 +244,24 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     eprintln!("   📡 [KOMAND AGENT] Subscribing to instrument replies: {}", reply_filter);
     client.subscribe(&reply_filter, QoS::AtMostOnce).await?;
 
+    // REFRESH (refresh.rs): the retained readings say which queries each
+    // device has answered, so a restarted agent can keep re-asking them.
+    let mut refresh = crate::refresh::Refresh::new(&config.refresh_never);
+    let refresh_on = config.refresh_seconds > 0 && refresh.armed();
+    let reading_filter = apkaudio_contracts::topics::visa_reading_wildcard(None)
+        .map_err(|e| format!("reading wildcard: {e:?}"))?;
+    if refresh_on {
+        eprintln!("   🔁 [KOMAND REFRESH] re-asking answered queries every {}s; learning them from {}",
+                  config.refresh_seconds, reading_filter);
+        client.subscribe(&reading_filter, QoS::AtMostOnce).await?;
+    } else {
+        eprintln!("   ⏸️  [KOMAND REFRESH] off (refresh_seconds = {}, refresh_never {})",
+                  config.refresh_seconds, if refresh.armed() { "set" } else { "empty" });
+    }
+    let mut refresh_ticker = tokio::time::interval(Duration::from_secs(config.refresh_seconds.max(1)));
+    refresh_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    refresh_ticker.tick().await; // the first tick is immediate; the first re-ask waits a period
+
     // THE AGENT'S OWN RECORD OF WHAT IT WAS DOING, subscribed to before
     // anything can arm: the broker replays it retained on connect, which is the
     // only moment a restarted agent can learn what it was following. Its own
@@ -371,6 +389,17 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 }
                 continue;
             }
+            _ = refresh_ticker.tick(), if refresh_on && refresh.len() > 0 => {
+                let due = refresh.due(apkaudio_contracts::topics::DEVICE_WRITE_LEAF);
+                for (topic, scpi) in &due {
+                    // Not retained: a query is an instant, and a retained one
+                    // would be asked again by every write daemon that connects.
+                    apk_plugin_runner::loopback::published(
+                        client.publish(topic, QoS::AtLeastOnce, false, scpi.as_bytes()).await.is_ok());
+                }
+                eprintln!("   🔁 [KOMAND REFRESH] re-asked {} answered quer{}", due.len(), if due.len() == 1 { "y" } else { "ies" });
+                continue;
+            }
             ev = eventloop.poll() => ev,
         };
         match event {
@@ -425,6 +454,20 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                     continue;
                 }
 
+                // A retained reading: learn the query that produced it (refresh.rs).
+                if refresh_on && p.topic.contains("/Reading/") && p.topic.starts_with(reading_filter.trim_end_matches('#').split('+').next().unwrap_or("")) {
+                    if let Some((base, command)) = crate::refresh::reading_command(&p.topic) {
+                        if let Some((_, model)) = crate::readings::device_base_and_model(&format!("{base}/_")) {
+                            if let Ok(scpi) = repo.get_scpi_form(&model, command, config.prefer_short_scpi) {
+                                if refresh.remember(base, &scpi) {
+                                    eprintln!("   🔁 [KOMAND REFRESH] will re-ask {base} {scpi}");
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+
                 // An instrument answered. Attribute it, split it, and publish
                 // each value under its own name so listeners can bind by name
                 // instead of counting separators.
@@ -440,6 +483,10 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                                     apk_plugin_runner::loopback::packet_received();
                                     let cmd_name = cmd_name.to_string();
                                     let found = crate::readings::decompose(&repo, &model, &cmd_name, raw);
+                                    if refresh_on && !found.is_empty() && !raw.trim().is_empty()
+                                        && refresh.remember(&base, scpi) {
+                                        eprintln!("   🔁 [KOMAND REFRESH] will re-ask {base} {scpi}");
+                                    }
                                     if found.is_empty() {
                                         eprintln!("   ⚠️ [KOMAND READING] {model}/{cmd_name} declares no reply shape — nothing published");
                                     }

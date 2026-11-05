@@ -26,7 +26,7 @@ summary = "Turns GUI control presses into vendor SCPI for the discovered instrum
 port = 8235
 
 [config]
-# Every key of config.ini's [komand] that code reads — all seven by
+# Every key of config.ini's [komand] that code reads — all nine by
 # src/config.rs load_config. A key added there and not here is counted in
 # `unread_config_keys`.
-reads = ["enabled", "topic", "topic_listen", "topic_publish", "topic_ignore", "prefer_short_scpi", "utc_offset_minutes"]
+reads = ["enabled", "topic", "topic_listen", "topic_publish", "topic_ignore", "prefer_short_scpi", "utc_offset_minutes", "refresh_seconds", "refresh_never"]
