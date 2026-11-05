@@ -562,6 +562,10 @@ mod refusal_tests {
             refresh_seconds: 0,
             refresh_never: String::new(),
             hour: crate::the_hour::Settings::default(),
+            sweep: crate::sweep::Settings::default(),
+            sweep_record: false,
+            sweep_record_dir: String::new(),
+            sweep_record_max_mb: 64,
         }
     }
 
@@ -901,6 +905,10 @@ mod publisher_seam {
             refresh_seconds: 0,
             refresh_never: String::new(),
             hour: crate::the_hour::Settings::default(),
+            sweep: crate::sweep::Settings::default(),
+            sweep_record: false,
+            sweep_record_dir: String::new(),
+            sweep_record_max_mb: 64,
         };
         super::narrate(&rec, &config, "ok", "hello".into()).await;
         let sent = rec.0.lock().unwrap();

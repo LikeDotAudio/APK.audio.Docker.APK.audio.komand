@@ -26,6 +26,8 @@ mod the_hour;
 mod clock_ledger;
 mod tools;
 mod self_test;
+mod sweep;
+mod sweep_record;
 
 use clap::{Parser, Subcommand};
 use log::{info, error};

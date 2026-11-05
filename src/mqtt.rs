@@ -309,6 +309,35 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
         eprintln!("   ⏸️  [KOMAND HOUR] off (hour_enabled = false)");
     }
 
+    // THE SWEEP RECORDER (`sweep.rs`): the same VISA device records say which
+    // analyzers are connected; the recording is `sweep_record.rs`.
+    let mut sweeper = crate::sweep::Sweeper::new(config.sweep.clone());
+    let watch_devices = config.hour.enabled || sweeper.enabled();
+    let started_iso = apkaudio_contracts::time::iso_from_unix_ms(wall_ms());
+    let mut recorder = crate::sweep_record::Recorder::new(
+        if config.sweep_record {
+            crate::sweep_record::resolve_dir(&config.sweep_record_dir, std::env::var("APKAUDIO_LOG_DIR").ok(),
+                                             std::env::var("APKAUDIO_REPO").ok())
+        } else {
+            None
+        },
+        config.sweep_record_max_mb,
+        &started_iso,
+    );
+    if sweeper.enabled() {
+        eprintln!("   📈 [KOMAND SWEEP] every connected analyzer whose table can: full span {}, single sweep, \
+                   trigger + trace + axis per write; recording to {}",
+                  if config.sweep.full_span_on_start { "on appearance" } else { "never" },
+                  recorder.dir().map(|d| d.display().to_string()).unwrap_or_else(|| "nowhere (sweep_record off or no log dir)".into()));
+        if !config.hour.enabled {
+            client.subscribe(&device_filter, QoS::AtMostOnce).await?;
+        }
+    } else {
+        eprintln!("   ⏸️  [KOMAND SWEEP] off (sweep_enabled = false)");
+    }
+    let mut sweep_ticker = tokio::time::interval(Duration::from_millis(50));
+    sweep_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
     // EVERY SUBSCRIPTION ABOVE, again on every reconnect. A broker session
     // that dropped (2026-11-05 00:16, `AwaitPingResp`) comes back with none of
     // them: KOMAND kept publishing and heard nothing — no replies, so no
@@ -329,6 +358,8 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     if config.hour.enabled {
         resubscribe.push((device_filter.clone(), QoS::AtMostOnce));
         resubscribe.push((rehearse_topic.clone(), QoS::AtMostOnce));
+    } else if sweeper.enabled() {
+        resubscribe.push((device_filter.clone(), QoS::AtMostOnce));
     }
     let mut connected_before = false;
     // Device base -> (model segment, connected), from VISA's retained records.
@@ -451,6 +482,14 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 perform_hour(&client, actions).await;
                 continue;
             }
+            // THE SWEEP RECORDER: a twentieth-of-a-second look, only while it
+            // drives something. The hour's hold is its input, not a guard: the
+            // sweeper must SEE the hold to drop an answer that lands inside it.
+            _ = sweep_ticker.tick(), if sweeper.driving() > 0 => {
+                let actions = sweeper.tick(wall_ms(), hour.held());
+                perform_sweep(&client, &mut recorder, actions).await;
+                continue;
+            }
             _ = ticker.tick(), if !clocks.is_idle() && !hour.held() => {
                 for msg in clocks.due(clock.micro_hz()) {
                     send_time_of_day(&client, &config, &repo, &clock, &msg, false).await;
@@ -492,7 +531,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 // taken off it is a measured offset rather than an instant.
                 // THE HOUR's inputs: a VISA device record (connected? which
                 // model?) and the rehearsal gesture.
-                if config.hour.enabled && p.topic.starts_with(&format!("{device_root}/"))
+                if watch_devices && p.topic.starts_with(&format!("{device_root}/"))
                     && p.topic[device_root.len() + 1..].split('/').count() == 3
                 {
                     if payload_str.trim().is_empty() {
@@ -502,6 +541,16 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                         if let Some((_, model)) = crate::readings::device_base_and_model(&format!("{}/_", p.topic)) {
                             devices.insert(p.topic.to_string(), (model, connected));
                         }
+                    }
+                    if sweeper.enabled() {
+                        let mut connected: Vec<(String, String, Option<crate::sweep::Recipe>)> = Vec::new();
+                        for (base, (model, on)) in &devices {
+                            if *on {
+                                connected.push((base.clone(), model.clone(), sweeper.judge(&repo, model)));
+                            }
+                        }
+                        let actions = sweeper.sync(&connected, wall_ms());
+                        perform_sweep(&client, &mut recorder, actions).await;
                     }
                     continue;
                 }
@@ -582,6 +631,20 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                                 let actions = hour.on_reply(&base, scpi, raw_opt, error,
                                                             clock.official_unix_ms(), clock.measured());
                                 perform_hour(&client, actions).await;
+                            }
+                        }
+                        // The sweep recorder's own writes: read here, and by
+                        // nothing below (its compound is no command of the table).
+                        if sweeper.driving() > 0 {
+                            if let Some((base, _)) = crate::readings::device_base_and_model(&p.topic) {
+                                let error = env.get("error").and_then(|v| v.as_str());
+                                let raw_opt = env.get("raw").and_then(|v| v.as_str());
+                                let (mine, actions) = sweeper.on_reply(&base, scpi, raw_opt, error, wall_ms(), hour.held());
+                                perform_sweep(&client, &mut recorder, actions).await;
+                                if mine {
+                                    apk_plugin_runner::loopback::packet_received();
+                                    continue;
+                                }
                             }
                         }
                         if let Some((base, model)) = crate::readings::device_base_and_model(&p.topic) {
@@ -940,6 +1003,55 @@ fn hour_targets(
         .collect();
     out.sort_by(|a, b| a.base.cmp(&b.base));
     out
+}
+
+/// This host's wall clock, unix ms — the sweep's `ts` and its timing.
+fn wall_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Put the sweep recorder's actions on the bus and in the recording.
+async fn perform_sweep(client: &AsyncClient, recorder: &mut crate::sweep_record::Recorder,
+                       actions: Vec<crate::sweep::Action>) {
+    use crate::sweep::Action;
+    for action in actions {
+        match action {
+            Action::Send { topic, scpi } => {
+                apk_plugin_runner::loopback::published(client
+                    .publish(topic, QoS::AtLeastOnce, false, scpi.into_bytes()).await.is_ok());
+            }
+            Action::Sweep { topic, device, body } => {
+                // RETAINED: a view opened later draws the last sweep at once.
+                apk_plugin_runner::loopback::published(client
+                    .publish(&topic, QoS::AtMostOnce, true, body.clone().into_bytes()).await.is_ok());
+                let doc: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                let n = doc["sweep"].as_u64().unwrap_or(0);
+                let ts = doc["ts"].as_str().unwrap_or("").to_string();
+                let recorded = if recorder.dir().is_some() {
+                    match recorder.record(&device, &ts, &body) {
+                        Ok(path) => Some(path.display().to_string()),
+                        Err(why) => {
+                            eprintln!("   ❌ [KOMAND SWEEP] not recorded: {why}");
+                            None
+                        }
+                    }
+                } else {
+                    None
+                };
+                // Said for the first few and then every hundredth, not every
+                // sweep: going hard is several a second.
+                if n <= 3 || n % 100 == 0 {
+                    eprintln!("   📈 [KOMAND SWEEP] {topic} #{n}: {} pts {}–{} Hz in {} ms{}",
+                              doc["points"], doc["startHz"], doc["stopHz"], doc["sweepMs"],
+                              recorded.map(|p| format!(" → {p}")).unwrap_or_default());
+                }
+            }
+            Action::Say(line) => eprintln!("   📈 [KOMAND SWEEP] {line}"),
+        }
+    }
 }
 
 /// Put the hour's actions on the bus, and say each one.
