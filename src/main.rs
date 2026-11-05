@@ -22,6 +22,7 @@ mod repository;
 mod readings;
 mod refresh;
 mod time_of_day;
+mod the_hour;
 mod clock_ledger;
 mod tools;
 mod self_test;

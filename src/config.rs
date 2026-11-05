@@ -42,6 +42,8 @@ pub struct Config {
     /// Comma-separated SCPI keyword-prefix paths never re-asked. Empty = the
     /// refresh does not run at all: the safety list is configuration.
     pub refresh_never: String,
+    /// THE HOUR (`the_hour.rs`): the `hour_*` keys.
+    pub hour: crate::the_hour::Settings,
 }
 
 pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
@@ -67,7 +69,27 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
         .unwrap_or("0").trim().parse::<u64>().unwrap_or(0);
     let refresh_never = section.get("refresh_never").unwrap_or("").to_string();
 
+    // THE HOUR. Absent keys take the law's own numbers (`Settings::default`):
+    // on, ten seconds of lead, a self-test at the top of every hour.
+    let d = crate::the_hour::Settings::default();
+    let flag = |k: &str, dflt: bool| section.get(k).map(|v| v.trim().parse::<bool>().unwrap_or(dflt)).unwrap_or(dflt);
+    let secs = |k: &str, dflt_ms: i64| section.get(k)
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .map(|v| (v * 1000.0).round() as i64)
+        .unwrap_or(dflt_ms);
+    let hour = crate::the_hour::Settings {
+        enabled: flag("hour_enabled", d.enabled),
+        lead_ms: secs("hour_lead_seconds", d.lead_ms).max(1_000),
+        boom_ms: secs("hour_boom_seconds", d.boom_ms).max(0),
+        self_test: flag("hour_self_test", d.self_test),
+        self_test_timeout_ms: secs("hour_self_test_timeout_seconds", d.self_test_timeout_ms).max(1_000),
+        self_test_command: section.get("hour_self_test_command").map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()).unwrap_or(d.self_test_command),
+    };
+    let hour = crate::the_hour::Settings { boom_ms: hour.boom_ms.min(hour.lead_ms), ..hour };
+
     Ok(Config {
+        hour,
         refresh_seconds,
         refresh_never,
         enabled,
@@ -115,6 +137,19 @@ mod tests {
         let config = apk_plugin_runner::ini_to_json(include_str!("../config.ini"));
         let keys: Vec<&str> = config["komand"].as_object().unwrap().keys().map(String::as_str).collect();
         assert_eq!(manifest.unread_config_keys(keys), Some(0), "a [komand] key nothing reads");
+    }
+
+    #[test]
+    fn the_hour_keys_are_read_and_default_to_the_law() {
+        let c = load("[komand]\nenabled = true\n");
+        assert!(c.hour.enabled && c.hour.self_test);
+        assert_eq!((c.hour.lead_ms, c.hour.self_test_command.as_str()), (10_000, "Get_Tst"));
+        let c = load("[komand]\nhour_enabled = false\nhour_lead_seconds = 20\nhour_boom_seconds = 30\n");
+        assert!(!c.hour.enabled);
+        assert_eq!((c.hour.lead_ms, c.hour.boom_ms), (20_000, 20_000), "the boom fits inside the lead");
+        let shipped = load_config(concat!(env!("CARGO_MANIFEST_DIR"), "/config.ini")).unwrap();
+        assert!(shipped.hour.enabled && shipped.hour.self_test);
+        assert_eq!(shipped.hour.lead_ms, 10_000, "the owner's ten seconds");
     }
 
     #[test]

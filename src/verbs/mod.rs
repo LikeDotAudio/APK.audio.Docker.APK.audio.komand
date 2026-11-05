@@ -561,6 +561,7 @@ mod refusal_tests {
             utc_offset_minutes: 0,
             refresh_seconds: 0,
             refresh_never: String::new(),
+            hour: crate::the_hour::Settings::default(),
         }
     }
 
@@ -899,6 +900,7 @@ mod publisher_seam {
             utc_offset_minutes: 0,
             refresh_seconds: 0,
             refresh_never: String::new(),
+            hour: crate::the_hour::Settings::default(),
         };
         super::narrate(&rec, &config, "ok", "hello".into()).await;
         let sent = rec.0.lock().unwrap();

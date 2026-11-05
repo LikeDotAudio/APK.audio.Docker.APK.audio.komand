@@ -248,6 +248,12 @@ impl Clock {
         self.marks
     }
 
+    /// Now, on the OFFICIAL clock (the local clock plus NRC's measured offset,
+    /// or the local clock alone while unmeasured). THE HOUR is scheduled on it.
+    pub fn official_unix_ms(&self) -> i64 {
+        self.now_unix_ms()
+    }
+
     fn now_unix_ms(&self) -> i64 {
         let local = SystemTime::now()
             .duration_since(UNIX_EPOCH)

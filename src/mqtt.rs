@@ -289,6 +289,26 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     // The monitor mirror, from the contract builder (BM-06).
     let (monitor_in, _) = crate::self_test::monitor_topics()?;
 
+    // THE HOUR (`the_hour.rs`). Three subscriptions: every VISA device record
+    // (`…/Device/+/+/+`, the write wildcard less its leaf — which instruments
+    // are connected, and as what model), and the `outgoing/command` gesture
+    // `hour_rehearse` that runs one cycle now. The hour document itself is
+    // only published here, never read back.
+    let device_filter = apkaudio_contracts::topics::visa_write_wildcard()
+        .trim_end_matches(&format!("/{}", apkaudio_contracts::topics::DEVICE_WRITE_LEAF))
+        .to_string();
+    let device_root = device_filter.trim_end_matches("/+/+/+").to_string();
+    let (rehearse_topic, _) = apkaudio_contracts::baremetal_io::module_outgoing(crate::self_test::MODULE, "command")
+        .map_err(|e| format!("rehearse topic: {e:?}"))?;
+    if config.hour.enabled {
+        eprintln!("   🕐 [KOMAND HOUR] the hour is law: boom {}s before every hour, self-test {}; devices from {}",
+                  config.hour.lead_ms / 1000, if config.hour.self_test { "on" } else { "off" }, device_filter);
+        client.subscribe(&device_filter, QoS::AtMostOnce).await?;
+        client.subscribe(&rehearse_topic, QoS::AtMostOnce).await?;
+    } else {
+        eprintln!("   ⏸️  [KOMAND HOUR] off (hour_enabled = false)");
+    }
+
     // EVERY SUBSCRIPTION ABOVE, again on every reconnect. A broker session
     // that dropped (2026-11-05 00:16, `AwaitPingResp`) comes back with none of
     // them: KOMAND kept publishing and heard nothing — no replies, so no
@@ -306,11 +326,28 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     for input in crate::self_test::inputs()? {
         resubscribe.push((input, QoS::AtLeastOnce));
     }
+    if config.hour.enabled {
+        resubscribe.push((device_filter.clone(), QoS::AtMostOnce));
+        resubscribe.push((rehearse_topic.clone(), QoS::AtMostOnce));
+    }
     let mut connected_before = false;
+    // Device base -> (model segment, connected), from VISA's retained records.
+    let mut devices: HashMap<String, (String, bool)> = HashMap::new();
 
     let mut topic_configs: HashMap<String, crate::models::KomandHandler> = HashMap::new();
 
     let mut clock = crate::time_of_day::Clock::new(config.utc_offset_minutes);
+
+    let mut hour = crate::the_hour::TheHour::new(config.hour.clone(), config.utc_offset_minutes,
+                                                 clock.official_unix_ms());
+    let mut hour_ticker = tokio::time::interval(Duration::from_millis(250));
+    hour_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    if config.hour.enabled {
+        let boom = crate::the_hour::next_boom_ms(clock.official_unix_ms(), config.utc_offset_minutes,
+                                                 config.hour.lead_ms);
+        eprintln!("   🕐 [KOMAND HOUR] next boom {} (this host's clock until a Time/Mark is measured)",
+                  apkaudio_contracts::time::iso_from_unix_ms(boom));
+    }
 
     // The generators currently reading the clock out loud, keyed by the GUI
     // topic that armed them. One entry per instrument, so two generators can
@@ -402,13 +439,25 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
             }
             // Only while something is armed — an idle agent has no business
             // waking once a second.
-            _ = ticker.tick(), if !clocks.is_idle() => {
+            // THE HOUR: a quarter-second look at the official clock. Paused
+            // recording is the guards on the two arms below: no clock sends
+            // and no refresh while the hour holds (a skipped clock slot is
+            // sent on resume, not lost).
+            _ = hour_ticker.tick(), if hour.enabled() => {
+                let now = clock.official_unix_ms();
+                let actions = hour.tick(now, clock.measured(), || {
+                    hour_targets(&devices, &repo, &config.hour.self_test_command)
+                });
+                perform_hour(&client, actions).await;
+                continue;
+            }
+            _ = ticker.tick(), if !clocks.is_idle() && !hour.held() => {
                 for msg in clocks.due(clock.micro_hz()) {
                     send_time_of_day(&client, &config, &repo, &clock, &msg, false).await;
                 }
                 continue;
             }
-            _ = refresh_ticker.tick(), if refresh_on && refresh.len() > 0 => {
+            _ = refresh_ticker.tick(), if refresh_on && refresh.len() > 0 && !hour.held() => {
                 let due = refresh.due(apkaudio_contracts::topics::DEVICE_WRITE_LEAF);
                 for (topic, scpi) in &due {
                     // Not retained: a query is an instant, and a retained one
@@ -441,6 +490,36 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 // before the retained guard below, because this one IS state:
                 // the mark is published retained on purpose, and the field
                 // taken off it is a measured offset rather than an instant.
+                // THE HOUR's inputs: a VISA device record (connected? which
+                // model?) and the rehearsal gesture.
+                if config.hour.enabled && p.topic.starts_with(&format!("{device_root}/"))
+                    && p.topic[device_root.len() + 1..].split('/').count() == 3
+                {
+                    if payload_str.trim().is_empty() {
+                        devices.remove(&p.topic);
+                    } else if let Ok(doc) = serde_json::from_str::<serde_json::Value>(&payload_str) {
+                        let connected = doc.get("connected").and_then(|v| v.as_i64().or_else(|| v.as_bool().map(i64::from))) == Some(1);
+                        if let Some((_, model)) = crate::readings::device_base_and_model(&format!("{}/_", p.topic)) {
+                            devices.insert(p.topic.to_string(), (model, connected));
+                        }
+                    }
+                    continue;
+                }
+                if config.hour.enabled && p.topic == rehearse_topic {
+                    if !p.retain && payload_str.contains("hour_rehearse") {
+                        let after = serde_json::from_str::<serde_json::Value>(&payload_str).ok()
+                            .and_then(|v| v.get("after_seconds").and_then(|a| a.as_f64()))
+                            .unwrap_or(2.0);
+                        let now = clock.official_unix_ms();
+                        if hour.rehearse(now, (after * 1000.0) as i64) {
+                            eprintln!("   🕐 [KOMAND HOUR] REHEARSAL — one cycle, boom in {after}s");
+                        } else {
+                            eprintln!("   🕐 [KOMAND HOUR] rehearsal refused: a cycle is already running");
+                        }
+                    }
+                    continue;
+                }
+
                 if p.topic == crate::time_of_day::MARK_TOPIC {
                     if clock.ingest_mark(&payload_str) {
                         eprintln!("   🕰️  [KOMAND TIME] discipline moved on mark {} — official clock is {}",
@@ -494,6 +573,17 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                     if let Ok(env) = serde_json::from_str::<serde_json::Value>(&payload_str) {
                         let scpi = env.get("command").and_then(|v| v.as_str()).unwrap_or("");
                         let raw = env.get("raw").and_then(|v| v.as_str()).unwrap_or("");
+                        // The hour's self-test answers — and a refused one,
+                        // which carries `error` and no `raw`.
+                        if hour.phase() == crate::the_hour::Phase::SelfTest {
+                            if let Some((base, _)) = crate::readings::device_base_and_model(&p.topic) {
+                                let error = env.get("error").and_then(|v| v.as_str());
+                                let raw_opt = env.get("raw").and_then(|v| v.as_str());
+                                let actions = hour.on_reply(&base, scpi, raw_opt, error,
+                                                            clock.official_unix_ms(), clock.measured());
+                                perform_hour(&client, actions).await;
+                            }
+                        }
                         if let Some((base, model)) = crate::readings::device_base_and_model(&p.topic) {
                             match repo.command_for_scpi(&model, scpi) {
                                 Some(cmd_name) => {
@@ -805,6 +895,16 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                     eprintln!("   🔁 [KOMAND AGENT] reconnected — {} subscription(s) renewed", resubscribe.len());
                 }
                 connected_before = true;
+                // Say where the hour is — `running` and the coming hour on a
+                // fresh start, which also clears a held document a previous
+                // run left retained.
+                if hour.enabled() {
+                    if let crate::the_hour::Action::Announce(doc) = hour.announce(clock.official_unix_ms(), clock.measured()) {
+                        apk_plugin_runner::loopback::published(client
+                            .try_publish(crate::the_hour::HOUR_TOPIC, QoS::AtLeastOnce, true, doc.into_bytes())
+                            .is_ok());
+                    }
+                }
             }
             Ok(_) => {} // Ignore other MQTT events
             Err(e) => {
@@ -821,6 +921,51 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
 /// three widgets over one knob is the ordinary case on a generator panel — so
 /// the line has to name both, or a bench log reads as though a control the
 /// operator never touched stopped on its own. PLAN-955.02.
+/// Every connected instrument whose model's table has the self-test command.
+fn hour_targets(
+    devices: &HashMap<String, (String, bool)>,
+    repo: &KomandRepository,
+    command: &str,
+) -> Vec<crate::the_hour::Target> {
+    let mut out: Vec<crate::the_hour::Target> = devices
+        .iter()
+        .filter(|(_, (_, connected))| *connected)
+        .filter_map(|(base, (model, _))| {
+            crate::the_hour::self_test_scpi(repo, model, command).map(|scpi| crate::the_hour::Target {
+                base: base.clone(),
+                model: model.clone(),
+                scpi,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.base.cmp(&b.base));
+    out
+}
+
+/// Put the hour's actions on the bus, and say each one.
+async fn perform_hour(client: &AsyncClient, actions: Vec<crate::the_hour::Action>) {
+    use crate::the_hour::Action;
+    for action in actions {
+        match action {
+            Action::Announce(doc) => {
+                eprintln!("   🕐 [KOMAND HOUR] {} → {}", crate::the_hour::HOUR_TOPIC, doc);
+                apk_plugin_runner::loopback::published(client
+                    .publish(crate::the_hour::HOUR_TOPIC, QoS::AtLeastOnce, true, doc.into_bytes()).await.is_ok());
+            }
+            Action::Send { topic, scpi } => {
+                eprintln!("   🧪 [KOMAND HOUR] self-test: {topic} ← {scpi}");
+                apk_plugin_runner::loopback::published(client
+                    .publish(topic, QoS::AtLeastOnce, false, scpi.into_bytes()).await.is_ok());
+            }
+            Action::Report { topic, body } => {
+                eprintln!("   🧪 [KOMAND HOUR] report {topic}: {body}");
+                apk_plugin_runner::loopback::published(client
+                    .publish(topic, QoS::AtLeastOnce, true, body.into_bytes()).await.is_ok());
+            }
+        }
+    }
+}
+
 fn report_disarm(pressed: &str, dropped: &[String]) {
     for topic in dropped {
         if topic == pressed {
