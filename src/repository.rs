@@ -68,6 +68,10 @@ pub struct Returns {
     /// Unit for a SINGLE-value reply, where there are no named fields.
     #[serde(default)]
     pub unit: Option<String>,
+    /// The SCPI response type of a single-value reply (`NR1`, `NR3`, `BOOL`,
+    /// `CRD`…). Only `BOOL` changes what is published — see readings.rs.
+    #[serde(default, rename = "type")]
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

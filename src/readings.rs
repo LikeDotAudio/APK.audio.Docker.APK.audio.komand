@@ -42,6 +42,18 @@ pub struct Reading {
     pub name: String,
     pub value: String,
     pub unit: Option<String>,
+    /// The command table says this reply is a SCPI `BOOL`.
+    pub boolean: bool,
+}
+
+/// A SCPI `BOOL` answer as a boolean: `1`/`0`, `ON`/`OFF` (IEEE 488.2 allows
+/// both). Anything else is not a boolean and stays text, never coerced.
+pub fn scpi_bool(v: &str) -> Option<bool> {
+    match v.trim().to_ascii_uppercase().as_str() {
+        "1" | "+1" | "ON" => Some(true),
+        "0" | "+0" | "OFF" => Some(false),
+        _ => None,
+    }
 }
 
 /// The value, without the quotes SCPI wraps a string reply in.
@@ -82,6 +94,7 @@ pub fn decompose(repo: &KomandRepository, model: &str, command_name: &str, raw: 
             name: command_name.to_string(),
             value: v.to_string(),
             unit: returns.unit.clone().filter(|u| !u.is_empty()),
+            boolean: returns.kind.as_deref() == Some("BOOL"),
         }];
     }
 
@@ -104,6 +117,7 @@ pub fn decompose(repo: &KomandRepository, model: &str, command_name: &str, raw: 
                 name: field.name.clone(),
                 value: v.to_string(),
                 unit: field.unit.clone().filter(|u| !u.is_empty()),
+                boolean: false,
             })
         })
         .collect()
@@ -162,8 +176,15 @@ mod tests {
 /// retained on `<device>/Reading/<Command>[/<field>]`. `origin` is
 /// `visa:<model>`; the value is the instrument's text, unconverted.
 pub fn envelope(model: &str, r: &Reading, at_ms: i64) -> Result<String, String> {
+    use apkaudio_contracts::control_value::ControlValueValue;
+    // A declared BOOL that answered 0/1/ON/OFF goes out as a JSON boolean, so
+    // a reader (the NMOS bridge's IS-07 sources) sees a boolean, not a number.
+    let value = match (r.boolean, scpi_bool(&r.value)) {
+        (true, Some(b)) => ControlValueValue::Boolean(b),
+        _ => ControlValueValue::String(r.value.clone()),
+    };
     let doc = apkaudio_contracts::control_value::reading(
-        apkaudio_contracts::control_value::ControlValueValue::String(r.value.clone()),
+        value,
         r.unit.as_deref(),
         at_ms,
         &format!("visa:{model}"),
@@ -176,8 +197,26 @@ mod envelope_tests {
     use super::*;
 
     #[test]
+    fn a_declared_bool_is_published_as_a_boolean() {
+        let on = Reading { name: "Get_Beeper_State".into(), value: "1".into(), unit: None, boolean: true };
+        let doc: serde_json::Value = serde_json::from_str(&envelope("34401A", &on, 1_790_000_000_000).unwrap()).unwrap();
+        assert_eq!(doc["value"], true);
+        let off = Reading { value: "OFF".into(), ..on };
+        let doc: serde_json::Value = serde_json::from_str(&envelope("34401A", &off, 1_790_000_000_000).unwrap()).unwrap();
+        assert_eq!(doc["value"], false);
+        // Declared BOOL but not a boolean answer: text, not coerced.
+        let odd = Reading { name: "x".into(), value: "2".into(), unit: None, boolean: true };
+        let doc: serde_json::Value = serde_json::from_str(&envelope("34401A", &odd, 1_790_000_000_000).unwrap()).unwrap();
+        assert_eq!(doc["value"], "2");
+        // Not declared BOOL: a 1 stays the instrument's text.
+        let n = Reading { name: "Get_Ese".into(), value: "1".into(), unit: None, boolean: false };
+        let doc: serde_json::Value = serde_json::from_str(&envelope("34401A", &n, 1_790_000_000_000).unwrap()).unwrap();
+        assert_eq!(doc["value"], "1");
+    }
+
+    #[test]
     fn a_reading_is_the_contracts_envelope() {
-        let r = Reading { name: "VOLT".into(), value: "1.25E+00".into(), unit: Some("V".into()) };
+        let r = Reading { name: "VOLT".into(), value: "1.25E+00".into(), unit: Some("V".into()), boolean: false };
         let text = envelope("34401A", &r, 1_790_000_000_000).unwrap();
         let back: apkaudio_contracts::control_value::ControlValue = serde_json::from_str(&text).unwrap();
         assert_eq!(back.schema_version, 1.0);
