@@ -47,6 +47,15 @@ pub const HOUR_TOPIC: &str = "APK.audio/Time/Hour";
 pub const REPORT_LEAF: &str = "SelfTest";
 
 const HOUR_MS: i64 = 3_600_000;
+const DAY_MS: i64 = 86_400_000;
+
+/// The table names of the calibration queries (every INSTRUMENT table spells them so):
+/// a scope's date and time of its last calibration (`:CALibrate:DATE?` -> `+2003,+8,+11`,
+/// `:CALibrate:TIME?` -> `+16,+23,+40`), a meter's or generator's calibration COUNT
+/// (`CAL:COUNt?` -> `+35`), which moves by one at every calibration and says no date.
+pub const CAL_DATE: &str = "Get_Calibrate_Date";
+pub const CAL_TIME: &str = "Get_Calibrate_Time";
+pub const CAL_COUNT: &str = "Get_Calibration_Count";
 
 /// config.ini's `hour_*` keys.
 #[derive(Clone, Debug)]
@@ -58,6 +67,10 @@ pub struct Settings {
     pub self_test_timeout_ms: i64,
     /// The command name in each model's table (`Get_Tst`).
     pub self_test_command: String,
+    /// CALIBRATION, asked with the self-test and kept in its report (owner, 2026-11-07:
+    /// "time since last calibration is kept with the log of the device"). Command names
+    /// in each model's table; a model asks those its own table has.
+    pub calibration_commands: Vec<String>,
 }
 
 impl Default for Settings {
@@ -69,6 +82,7 @@ impl Default for Settings {
             self_test: true,
             self_test_timeout_ms: 60_000,
             self_test_command: "Get_Tst".to_string(),
+            calibration_commands: vec![CAL_DATE.to_string(), CAL_TIME.to_string(), CAL_COUNT.to_string()],
         }
     }
 }
@@ -100,6 +114,8 @@ pub struct Target {
     pub model: String,
     /// The SCPI of the model's self-test command (`*TST?`).
     pub scpi: String,
+    /// (table name, SCPI) of each calibration query the model's table has.
+    pub cal: Vec<(String, String)>,
 }
 
 /// What `mqtt.rs` must do.
@@ -184,6 +200,11 @@ pub fn document(
 /// contracts 2.1.0 adds (`Check::fail_as`); this crate's sdk-v2.0 `Check` has
 /// no such field, so it is written onto the JSON row, the same key.
 pub fn device_report(target: &Target, verdict: &Verdict, hour_ms: i64) -> String {
+    device_report_with(target, verdict, hour_ms, None)
+}
+
+/// [`device_report`] with the unit's `calibration` block beside its verdict.
+pub fn device_report_with(target: &Target, verdict: &Verdict, hour_ms: i64, calibration: Option<&serde_json::Value>) -> String {
     let dev = target.base.rsplit('/').next().unwrap_or(&target.base);
     let mut report = Report::new(dev, Depth::Device);
     let (check, problem) = match verdict {
@@ -215,7 +236,96 @@ pub fn device_report(target: &Target, verdict: &Verdict, hour_ms: i64) -> String
     if let Verdict::Failed(code) = verdict {
         json["code"] = code.clone().into();
     }
+    if let Some(cal) = calibration {
+        json["calibration"] = cal.clone();
+    }
     json.to_string()
+}
+
+/// The numbers in an SCPI list answer: `+2003,+8,+11` -> [2003, 8, 11].
+fn numbers(raw: &str) -> Vec<i64> {
+    raw.trim().trim_matches('"').split(',').filter_map(|p| p.trim().parse::<f64>().ok()).map(|n| n as i64).collect()
+}
+
+/// Days since 1970-01-01 of a civil date (Howard Hinnant's days_from_civil).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// THE UNIT'S CALIBRATION, kept with its hourly report: what it says, when it was last
+/// calibrated, and how long ago that is at this hour.
+///
+/// - A unit that says its DATE (a scope's `:CALibrate:DATE?` / `TIME?`, its own clock,
+///   read as the bench's local time) is believed: `last_from: "unit"`.
+/// - A unit that says only a COUNT is calibrated at the hour its count is first seen to
+///   MOVE (`last_from: "count_changed"`); until then `last` is unknown and `count_since`
+///   says from when the count has held. Carried hour to hour off the previous report
+///   (`previous`, the retained `<device>/SelfTest` read back on start).
+///
+/// `answers` holds (table name -> raw answer); a name missing from it was not answered.
+pub fn calibration(answers: &BTreeMap<String, String>, previous: Option<&serde_json::Value>, hour_ms: i64,
+                   utc_offset_minutes: i64) -> Option<serde_json::Value> {
+    if answers.is_empty() {
+        return None;
+    }
+    let prev = previous.and_then(|p| p.get("calibration"));
+    let mut out = serde_json::json!({"answers": answers});
+    let mut last: Option<(i64, &str)> = None;
+
+    if let Some(n) = answers.get(CAL_COUNT).and_then(|r| numbers(r).first().copied()) {
+        out["count"] = n.into();
+        let prev_count = prev.and_then(|p| p.get("count")).and_then(|c| c.as_i64());
+        let prev_since = prev.and_then(|p| p.get("count_since")).and_then(|c| c.as_str()).map(str::to_string);
+        if prev_count.is_some() && prev_count != Some(n) {
+            out["count_since"] = iso_from_unix_ms(hour_ms).into();
+            out["count_was"] = prev_count.into();
+            last = Some((hour_ms, "count_changed"));
+        } else {
+            out["count_since"] = prev_since.unwrap_or_else(|| iso_from_unix_ms(hour_ms)).into();
+            if prev.and_then(|p| p.get("last_from")).and_then(|f| f.as_str()) == Some("count_changed") {
+                if let Some(ms) = prev.and_then(|p| p.get("last_ms")).and_then(|m| m.as_i64()) {
+                    last = Some((ms, "count_changed"));
+                }
+            }
+        }
+    }
+    if let Some(date) = answers.get(CAL_DATE).map(|r| numbers(r)) {
+        if let [y, m, d, ..] = date[..] {
+            if (1980..=2200).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d) {
+                let t = answers.get(CAL_TIME).map(|r| numbers(r)).unwrap_or_default();
+                let (hh, mm, ss) = match t[..] { [h, mi, se, ..] => (h, mi, se), _ => (0, 0, 0) };
+                let local_ms = days_from_civil(y, m, d) * DAY_MS + ((hh * 60 + mm) * 60 + ss) * 1000;
+                out["date"] = format!("{y:04}-{m:02}-{d:02}").into();
+                if !t.is_empty() {
+                    out["time"] = format!("{hh:02}:{mm:02}:{ss:02}").into();
+                }
+                last = Some((local_ms - utc_offset_minutes * 60_000, "unit"));
+            }
+        }
+    }
+    match last {
+        Some((ms, from)) => {
+            out["last"] = iso_from_unix_ms(ms).into();
+            out["last_ms"] = ms.into();
+            out["last_from"] = from.into();
+            let days = (hour_ms - ms) as f64 / DAY_MS as f64;
+            out["since_days"] = ((days * 10.0).round() / 10.0).into();
+        }
+        None => {
+            out["last"] = serde_json::Value::Null;
+            out["why"] = if out.get("count").is_some() {
+                "the unit says only a calibration count: its date is the hour that count is first seen to move".into()
+            } else {
+                "the unit did not say when it was calibrated".into()
+            };
+        }
+    }
+    Some(out)
 }
 
 /// The schedule, as a state machine.
@@ -228,13 +338,35 @@ pub struct TheHour {
     rehearsal: bool,
     pending: BTreeMap<String, Target>,
     results: Vec<(Target, Verdict)>,
+    /// Calibration queries still unanswered, per device base: SCPI -> table name.
+    cal_pending: BTreeMap<String, BTreeMap<String, String>>,
+    /// Calibration answers this cycle, per device base: table name -> raw.
+    cal_answers: BTreeMap<String, BTreeMap<String, String>>,
+    /// Each device's last report (read back from the retained `<device>/SelfTest`).
+    previous: BTreeMap<String, serde_json::Value>,
 }
 
 impl TheHour {
     pub fn new(s: Settings, utc_offset_minutes: i64, now_ms: i64) -> Self {
         let hour_ms = next_hour_ms(now_ms, utc_offset_minutes);
         TheHour { s, utc_offset_minutes, phase: Phase::Running, hour_ms, rehearsal: false,
-                  pending: BTreeMap::new(), results: Vec::new() }
+                  pending: BTreeMap::new(), results: Vec::new(), cal_pending: BTreeMap::new(),
+                  cal_answers: BTreeMap::new(), previous: BTreeMap::new() }
+    }
+
+    /// A device's retained `<device>/SelfTest` report, read back: where its calibration
+    /// history continues from. A report this agent already holds a newer one of is kept.
+    pub fn remember(&mut self, base: &str, report: &str) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(report) {
+            let newer = |a: &serde_json::Value| a.get("hour").and_then(|h| h.as_str()).unwrap_or("").to_string();
+            if self.previous.get(base).map(|p| newer(p) <= newer(&v)).unwrap_or(true) {
+                self.previous.insert(base.to_string(), v);
+            }
+        }
+    }
+
+    fn waiting(&self) -> bool {
+        !self.pending.is_empty() || self.cal_pending.values().any(|m| !m.is_empty())
     }
 
     pub fn phase(&self) -> Phase {
@@ -320,16 +452,21 @@ impl TheHour {
                     out.push(self.enter(Phase::SelfTest, now_ms, official, None));
                     self.results.clear();
                     self.pending.clear();
+                    self.cal_pending.clear();
+                    self.cal_answers.clear();
                     if self.s.self_test {
                         for t in targets.take().map(|f| f()).unwrap_or_default() {
-                            out.push(Action::Send {
-                                topic: format!("{}/{}", t.base, apkaudio_contracts::topics::DEVICE_WRITE_LEAF),
-                                scpi: t.scpi.clone(),
-                            });
+                            let write = format!("{}/{}", t.base, apkaudio_contracts::topics::DEVICE_WRITE_LEAF);
+                            out.push(Action::Send { topic: write.clone(), scpi: t.scpi.clone() });
+                            // After the self-test, on the same unit's queue: its calibration.
+                            for (name, scpi) in &t.cal {
+                                out.push(Action::Send { topic: write.clone(), scpi: scpi.clone() });
+                                self.cal_pending.entry(t.base.clone()).or_default().insert(scpi.trim().to_string(), name.clone());
+                            }
                             self.pending.insert(t.base.clone(), t);
                         }
                     }
-                    if self.pending.is_empty() {
+                    if !self.waiting() {
                         out.extend(self.finish(now_ms, official));
                         return out;
                     }
@@ -358,6 +495,16 @@ impl TheHour {
         if self.phase != Phase::SelfTest {
             return Vec::new();
         }
+        // A calibration answer (or its refusal: nothing kept, the query is no longer waited on).
+        if let Some(name) = self.cal_pending.get_mut(base).and_then(|m| m.remove(scpi.trim())) {
+            if let (None | Some(""), Some(raw)) = (error, raw) {
+                self.cal_answers.entry(base.to_string()).or_default().insert(name, raw.trim().to_string());
+            }
+            if !self.waiting() {
+                return self.finish(now_ms, official);
+            }
+            return Vec::new();
+        }
         let Some(target) = self.pending.get(base) else { return Vec::new() };
         if target.scpi.trim() != scpi.trim() {
             return Vec::new();
@@ -369,7 +516,7 @@ impl TheHour {
             _ => Verdict::Silent("the reply carried no answer".to_string()),
         };
         self.results.push((target, verdict));
-        if self.pending.is_empty() {
+        if !self.waiting() {
             return self.finish(now_ms, official);
         }
         Vec::new()
@@ -380,11 +527,15 @@ impl TheHour {
         let (mut passed, mut failed) = (0, 0);
         for (t, v) in &self.results {
             if *v == Verdict::Pass { passed += 1 } else { failed += 1 }
-            out.push(Action::Report {
-                topic: format!("{}/{REPORT_LEAF}", t.base),
-                body: device_report(t, v, self.hour_ms),
-            });
+            let cal = self.cal_answers.get(&t.base)
+                .and_then(|a| calibration(a, self.previous.get(&t.base), self.hour_ms, self.utc_offset_minutes));
+            let body = device_report_with(t, v, self.hour_ms, cal.as_ref());
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
+                self.previous.insert(t.base.clone(), v); // the next hour continues from this one
+            }
+            out.push(Action::Report { topic: format!("{}/{REPORT_LEAF}", t.base), body });
         }
+        self.cal_pending.clear();
         let tested = self.results.len();
         self.hour_ms = next_hour_ms(now_ms, self.utc_offset_minutes);
         let summary = Some((tested, passed, failed));
@@ -439,6 +590,7 @@ mod tests {
             base: format!("APK.audio/System/Protocols/visa/Device/DMM/34401A/{dev}"),
             model: "34401A".into(),
             scpi: "*TST?".into(),
+            cal: Vec::new(),
         }
     }
 
@@ -605,5 +757,74 @@ mod tests {
         assert_eq!(self_test_scpi(&repo, "53131A", "Get_Tst"), None, "a counter with no *TST? in its table");
         assert_eq!(self_test_scpi(&repo, "no-such-model", "Get_Tst"), None);
         assert_eq!(self_test_scpi(&repo, "34401A", "No_Such_Command"), None);
+    }
+
+    fn answers(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn a_scope_says_its_own_calibration_date_and_the_days_since_are_counted() {
+        // the 54641D's real answers, 2026-11-07
+        let c = calibration(&answers(&[(CAL_DATE, "+2003,+8,+11"), (CAL_TIME, "+16,+23,+40")]), None, H16, 0).unwrap();
+        assert_eq!(c["date"], "2003-08-11");
+        assert_eq!(c["time"], "16:23:40");
+        assert_eq!(c["last"], "2003-08-11T16:23:40.000Z");
+        assert_eq!(c["last_from"], "unit");
+        let days = c["since_days"].as_f64().unwrap();
+        assert_eq!(days, 8486.0, "8485.98 days, to a tenth");
+        // read as the bench's local time: five hours west, five hours later in UTC
+        let west = calibration(&answers(&[(CAL_DATE, "+2003,+8,+11"), (CAL_TIME, "+16,+23,+40")]), None, H16, -300).unwrap();
+        assert_eq!(west["last"], "2003-08-11T21:23:40.000Z");
+    }
+
+    #[test]
+    fn a_meters_count_dates_its_calibration_the_hour_it_moves_and_carries_it() {
+        let first = calibration(&answers(&[(CAL_COUNT, "+35")]), None, H16, 0).unwrap();
+        assert_eq!(first["count"], 35);
+        assert!(first["last"].is_null(), "a count alone says no date");
+        assert_eq!(first["count_since"], "2026-11-04T16:00:00.000Z");
+        let wrap = |c: &serde_json::Value| serde_json::json!({"calibration": c});
+        let held = calibration(&answers(&[(CAL_COUNT, "+35")]), Some(&wrap(&first)), H16 + HOUR_MS, 0).unwrap();
+        assert_eq!(held["count_since"], "2026-11-04T16:00:00.000Z", "the count has held since it was first seen");
+        let moved = calibration(&answers(&[(CAL_COUNT, "+36")]), Some(&wrap(&held)), H16 + 2 * HOUR_MS, 0).unwrap();
+        assert_eq!(moved["last_from"], "count_changed");
+        assert_eq!(moved["last"], "2026-11-04T18:00:00.000Z");
+        assert_eq!(moved["count_was"], 35);
+        let later = calibration(&answers(&[(CAL_COUNT, "+36")]), Some(&wrap(&moved)), H16 + 50 * HOUR_MS, 0).unwrap();
+        assert_eq!(later["last"], "2026-11-04T18:00:00.000Z", "carried, hour to hour");
+        assert_eq!(later["since_days"], 2.0);
+    }
+
+    #[test]
+    fn the_hour_waits_for_the_calibration_and_writes_it_in_the_report() {
+        let mut h = TheHour::new(s(), 0, H16 - 60_000);
+        let mut t = target("Dev1");
+        t.cal = vec![(CAL_COUNT.to_string(), "CAL:COUNt?".to_string())];
+        h.tick(H16 - 10_000, true, Vec::new);
+        h.tick(H16 - 7_000, true, Vec::new);
+        let a = h.tick(H16, true, || vec![t.clone()]);
+        let sent: Vec<_> = a.iter().filter_map(|x| match x { Action::Send { scpi, .. } => Some(scpi.as_str()), _ => None }).collect();
+        assert_eq!(sent, ["*TST?", "CAL:COUNt?"], "the calibration right after the self-test");
+        assert!(h.on_reply(&t.base, "*TST?", Some("+0"), None, H16 + 1_000, true).is_empty(), "still waiting on CAL");
+        let a = h.on_reply(&t.base, "CAL:COUNt?", Some("+35"), None, H16 + 2_000, true);
+        let report = a.iter().find_map(|x| match x { Action::Report { body, .. } => Some(body.clone()), _ => None }).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&report).unwrap();
+        assert_eq!(v["verdict"], "pass");
+        assert_eq!(v["calibration"]["count"], 35);
+    }
+
+    #[test]
+    fn a_refused_calibration_query_is_not_waited_on_and_not_kept() {
+        let mut h = TheHour::new(s(), 0, H16 - 60_000);
+        let mut t = target("Dev1");
+        t.cal = vec![(CAL_DATE.to_string(), ":CALibrate:DATE?".to_string())];
+        h.tick(H16 - 10_000, true, Vec::new);
+        h.tick(H16 - 7_000, true, Vec::new);
+        h.tick(H16, true, || vec![t.clone()]);
+        h.on_reply(&t.base, "*TST?", Some("+0"), None, H16 + 1_000, true);
+        let a = h.on_reply(&t.base, ":CALibrate:DATE?", None, Some("-113"), H16 + 2_000, true);
+        let report = a.iter().find_map(|x| match x { Action::Report { body, .. } => Some(body.clone()), _ => None }).unwrap();
+        assert!(serde_json::from_str::<serde_json::Value>(&report).unwrap().get("calibration").is_none());
     }
 }

@@ -298,6 +298,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
         .trim_end_matches(&format!("/{}", apkaudio_contracts::topics::DEVICE_WRITE_LEAF))
         .to_string();
     let device_root = device_filter.trim_end_matches("/+/+/+").to_string();
+    let self_test_filter = format!("{device_filter}/{}", crate::the_hour::REPORT_LEAF);
     let (rehearse_topic, _) = apkaudio_contracts::baremetal_io::module_outgoing(crate::self_test::MODULE, "command")
         .map_err(|e| format!("rehearse topic: {e:?}"))?;
     if config.hour.enabled {
@@ -305,6 +306,8 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                   config.hour.lead_ms / 1000, if config.hour.self_test { "on" } else { "off" }, device_filter);
         client.subscribe(&device_filter, QoS::AtMostOnce).await?;
         client.subscribe(&rehearse_topic, QoS::AtMostOnce).await?;
+        // Each device's last hourly report, retained: its calibration history goes on from it.
+        client.subscribe(&self_test_filter, QoS::AtMostOnce).await?;
     } else {
         eprintln!("   ⏸️  [KOMAND HOUR] off (hour_enabled = false)");
     }
@@ -358,6 +361,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     if config.hour.enabled {
         resubscribe.push((device_filter.clone(), QoS::AtMostOnce));
         resubscribe.push((rehearse_topic.clone(), QoS::AtMostOnce));
+        resubscribe.push((self_test_filter.clone(), QoS::AtMostOnce));
     } else if sweeper.enabled() {
         resubscribe.push((device_filter.clone(), QoS::AtMostOnce));
     }
@@ -477,7 +481,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
             _ = hour_ticker.tick(), if hour.enabled() => {
                 let now = clock.official_unix_ms();
                 let actions = hour.tick(now, clock.measured(), || {
-                    hour_targets(&devices, &repo, &config.hour.self_test_command)
+                    hour_targets(&devices, &repo, &config.hour.self_test_command, &config.hour.calibration_commands)
                 });
                 perform_hour(&client, actions).await;
                 continue;
@@ -531,6 +535,15 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 // taken off it is a measured offset rather than an instant.
                 // THE HOUR's inputs: a VISA device record (connected? which
                 // model?) and the rehearsal gesture.
+                // A device's retained hourly report: where its calibration history continues.
+                if config.hour.enabled && p.topic.starts_with(&format!("{device_root}/"))
+                    && p.topic.ends_with(&format!("/{}", crate::the_hour::REPORT_LEAF))
+                    && p.topic[device_root.len() + 1..].split('/').count() == 4
+                {
+                    let base = p.topic.trim_end_matches(&format!("/{}", crate::the_hour::REPORT_LEAF));
+                    hour.remember(base, &payload_str);
+                    continue;
+                }
                 if watch_devices && p.topic.starts_with(&format!("{device_root}/"))
                     && p.topic[device_root.len() + 1..].split('/').count() == 3
                 {
@@ -989,6 +1002,7 @@ fn hour_targets(
     devices: &HashMap<String, (String, bool)>,
     repo: &KomandRepository,
     command: &str,
+    calibration: &[String],
 ) -> Vec<crate::the_hour::Target> {
     let mut out: Vec<crate::the_hour::Target> = devices
         .iter()
@@ -998,6 +1012,10 @@ fn hour_targets(
                 base: base.clone(),
                 model: model.clone(),
                 scpi,
+                // the model's OWN table's calibration queries, the same rule as its self-test
+                cal: calibration.iter()
+                    .filter_map(|c| crate::the_hour::self_test_scpi(repo, model, c).map(|q| (c.clone(), q)))
+                    .collect(),
             })
         })
         .collect();

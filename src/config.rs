@@ -91,6 +91,9 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
         self_test_timeout_ms: secs("hour_self_test_timeout_seconds", d.self_test_timeout_ms).max(1_000),
         self_test_command: section.get("hour_self_test_command").map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty()).unwrap_or(d.self_test_command),
+        calibration_commands: section.get("hour_calibration_commands")
+            .map(|v| v.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect())
+            .unwrap_or(d.calibration_commands),
     };
     let hour = crate::the_hour::Settings { boom_ms: hour.boom_ms.min(hour.lead_ms), ..hour };
 
