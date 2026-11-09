@@ -261,6 +261,11 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     // Often enough to catch each host's turn; refresh.rs decides whose it is.
     let mut refresh_ticker = tokio::time::interval(Duration::from_millis(250));
     let mut hosts: HashMap<String, String> = HashMap::new();
+    // Stopped until the retained RECORD says otherwise: off is safe.
+    let mut recording = false;
+    if refresh_on {
+        client.subscribe(crate::refresh::RECORD_TOPIC, QoS::AtLeastOnce).await?;
+    }
     refresh_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     refresh_ticker.tick().await; // the first tick is immediate; the first re-ask waits a period
 
@@ -502,7 +507,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 }
                 continue;
             }
-            _ = refresh_ticker.tick(), if refresh_on && refresh.len() > 0 && !hour.held() => {
+            _ = refresh_ticker.tick(), if refresh_on && recording && refresh.len() > 0 && !hour.held() => {
                 let due = refresh.paced(wall_ms() as f64 / 1000.0, config.refresh_seconds as f64,
                                         config.refresh_min_gap_ms as f64 / 1000.0,
                                         apkaudio_contracts::topics::DEVICE_WRITE_LEAF,
@@ -520,6 +525,10 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
         match event {
             Ok(Event::Incoming(Incoming::Publish(p))) => {
                 if p.topic == config.topic_ignore {
+                    continue;
+                }
+                if p.topic == crate::refresh::RECORD_TOPIC {
+                    recording = crate::refresh::record_on(&String::from_utf8_lossy(&p.payload));
                     continue;
                 }
 

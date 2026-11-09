@@ -37,8 +37,26 @@
 //! Certify read healthy units as hung. So each host (its modules share one bus)
 //! gets one query at a time, spread evenly across `refresh_seconds`, and never
 //! closer together than `refresh_min_gap_ms`.
+//!
+//! ONLY WHILE RECORDING. Stopped, nothing is asked: a reading then ages honestly and
+//! the tally reads untrusted, rather than the instruments being kept busy unasked.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+/// RECORD / STOP (CAPTURE.Recorder topic.rs): stopped, the bench is silent. Owner,
+/// 2026-11-09: "it should be silent". Retained, so a restart knows at once.
+pub const RECORD_TOPIC: &str = "APK.audio/System/Protocols/capture-recorder/incoming/record";
+
+/// Whether a RECORD_TOPIC payload says record. Anything unreadable is STOP: off is safe.
+pub fn record_on(payload: &str) -> bool {
+    let t = payload.trim();
+    if let Ok(doc) = serde_json::from_str::<serde_json::Value>(t) {
+        if let Some(on) = doc.get("on") {
+            return on.as_bool().unwrap_or(false) || on.as_i64() == Some(1);
+        }
+    }
+    matches!(t.to_ascii_lowercase().as_str(), "1" | "true" | "on" | "record")
+}
 
 /// Every remembered query, by device base topic.
 #[derive(Debug, Default)]
@@ -223,6 +241,16 @@ mod tests {
         assert_eq!(host_of_resource("TCPIP::44.44.44.222::gpib7,30,3::INSTR"), "44.44.44.222");
         assert_eq!(host_of_resource("TCPIP::44.44.44.163::INSTR"), "44.44.44.163");
         assert_eq!(host_of_resource("ASRL/dev/ttyUSB0::INSTR"), "ASRL/dev/ttyUSB0::INSTR");
+    }
+
+    #[test]
+    fn only_a_clear_record_is_record() {
+        for on in ["1", "true", "ON", "record", "{\"on\":true}", "{\"on\":1}"] {
+            assert!(record_on(on), "{on}");
+        }
+        for off in ["0", "false", "", "stop", "{\"on\":false}", "{}", "garbage"] {
+            assert!(!record_on(off), "{off}");
+        }
     }
 
     #[test]
