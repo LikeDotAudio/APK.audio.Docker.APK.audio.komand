@@ -39,6 +39,8 @@ pub struct Config {
     /// Re-ask every answered, side-effect-free query this often. 0 = never.
     /// See refresh.rs.
     pub refresh_seconds: u64,
+    /// The closest two refresh queries to one host ever come. See refresh.rs.
+    pub refresh_min_gap_ms: u64,
     /// Comma-separated SCPI keyword-prefix paths never re-asked. Empty = the
     /// refresh does not run at all: the safety list is configuration.
     pub refresh_never: String,
@@ -73,6 +75,8 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
 
     let refresh_seconds = section.get("refresh_seconds")
         .unwrap_or("0").trim().parse::<u64>().unwrap_or(0);
+    let refresh_min_gap_ms = section.get("refresh_min_gap_ms")
+        .unwrap_or("1000").trim().parse::<u64>().unwrap_or(1000);
     let refresh_never = section.get("refresh_never").unwrap_or("").to_string();
 
     // THE HOUR. Absent keys take the law's own numbers (`Settings::default`):
@@ -133,6 +137,7 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
         sweep_record_dir,
         sweep_record_max_mb,
         refresh_seconds,
+        refresh_min_gap_ms,
         refresh_never,
         enabled,
         topic,

@@ -30,14 +30,32 @@
 //! WHERE FROM AFTER A RESTART. Remembered queries live in this process, so on
 //! connect the retained `Reading/<command>` topics are read back and each
 //! command's own SCPI (from the repository) is remembered the same way.
+//!
+//! ONE HOST AT A PACE, NEVER A BURST. Measured 2026-11-09: everything sent at once
+//! every 60 s put 181 queries on the 44.44.44.222 gateway, 59.8 s of its 60. A
+//! `*TST?` was sent up to 81 s after the hour and read as a failed self-test, and
+//! Certify read healthy units as hung. So each host (its modules share one bus)
+//! gets one query at a time, spread evenly across `refresh_seconds`, and never
+//! closer together than `refresh_min_gap_ms`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Every remembered query, by device base topic.
 #[derive(Debug, Default)]
 pub struct Refresh {
     never: Vec<Vec<String>>,
     asked: BTreeMap<String, BTreeSet<String>>,
+    /// Per host: when it may be asked next, and how far round its list it is.
+    pace: HashMap<String, (f64, usize)>,
+}
+
+/// What a resource shares a bus with: the gateway's address, or the port itself.
+pub fn host_of_resource(resource: &str) -> String {
+    let mut parts = resource.split("::");
+    match (parts.next(), parts.next()) {
+        (Some(kind), Some(host)) if kind.to_ascii_uppercase().starts_with("TCPIP") => host.to_string(),
+        _ => resource.to_string(),
+    }
 }
 
 fn keywords(scpi: &str) -> Vec<String> {
@@ -58,7 +76,30 @@ impl Refresh {
             .filter(|r| !r.is_empty())
             .map(keywords)
             .collect();
-        Refresh { never, asked: BTreeMap::new() }
+        Refresh { never, asked: BTreeMap::new(), pace: HashMap::new() }
+    }
+
+    /// `(write topic, query)` for each host whose turn has come: at most one per host.
+    /// `host_of` names a device's host; a device it does not know is its own host.
+    pub fn paced(&mut self, now_s: f64, cycle_s: f64, min_gap_s: f64, write_leaf: &str,
+                 host_of: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+        let mut hosts: BTreeMap<String, Vec<(&String, &String)>> = BTreeMap::new();
+        for (base, qs) in &self.asked {
+            let host = host_of(base).unwrap_or_else(|| base.clone());
+            hosts.entry(host).or_default().extend(qs.iter().map(|q| (base, q)));
+        }
+        let mut out = Vec::new();
+        for (host, list) in hosts {
+            let (next, cursor) = self.pace.entry(host).or_insert((0.0, 0));
+            if now_s < *next {
+                continue;
+            }
+            let (base, q) = list[*cursor % list.len()];
+            out.push((format!("{base}/{write_leaf}"), q.clone()));
+            *cursor = (*cursor + 1) % list.len();
+            *next = now_s + (cycle_s / list.len() as f64).max(min_gap_s);
+        }
+        out
     }
 
     /// True when there is a safety list to work from.
@@ -142,6 +183,46 @@ mod tests {
         assert!(!r.remember(base, "READ?"));
         assert_eq!(r.due("Write"), vec![(format!("{base}/Write"), "FUNC?".to_string())]);
         assert_eq!(r.len(), 1);
+    }
+
+    #[test]
+    fn a_shared_gateway_is_asked_one_query_at_a_pace_and_every_query_gets_its_turn() {
+        let mut r = Refresh::new(NEVER);
+        for (base, q) in [("a", "A?"), ("a", "B?"), ("b", "C?"), ("b", "D?"), ("usb", "E?")] {
+            r.remember(base, q);
+        }
+        let host = |b: &str| (b != "usb").then(|| "gw".to_string());
+        let sent = |r: &mut Refresh, t: f64| r.paced(t, 40.0, 1.0, "Write", host);
+
+        // First turn: one for the gateway, one for the port of its own.
+        assert_eq!(sent(&mut r, 0.0).len(), 2);
+        // Four queries over 40 s: the gateway's next turn is 10 s on, not sooner.
+        assert!(sent(&mut r, 9.9).iter().all(|(t, _)| t.starts_with("usb")));
+        // Round the whole list, in order, then round again.
+        let mut asked = vec!["A?".to_string()];
+        for t in [10.0, 20.0, 30.0, 40.0] {
+            let got = sent(&mut r, t);
+            asked.extend(got.into_iter().filter(|(t, _)| !t.starts_with("usb")).map(|(_, q)| q));
+        }
+        assert_eq!(asked, ["A?", "B?", "C?", "D?", "A?"]);
+    }
+
+    #[test]
+    fn a_long_list_never_comes_closer_than_the_gap() {
+        let mut r = Refresh::new(NEVER);
+        for q in ["A?", "B?", "C?"] {
+            r.remember("a", q);
+        }
+        assert_eq!(r.paced(0.0, 1.0, 5.0, "Write", |_| None).len(), 1);
+        assert!(r.paced(4.9, 1.0, 5.0, "Write", |_| None).is_empty());
+        assert_eq!(r.paced(5.0, 1.0, 5.0, "Write", |_| None).len(), 1);
+    }
+
+    #[test]
+    fn a_gateway_is_its_address_and_a_port_is_itself() {
+        assert_eq!(host_of_resource("TCPIP::44.44.44.222::gpib7,30,3::INSTR"), "44.44.44.222");
+        assert_eq!(host_of_resource("TCPIP::44.44.44.163::INSTR"), "44.44.44.163");
+        assert_eq!(host_of_resource("ASRL/dev/ttyUSB0::INSTR"), "ASRL/dev/ttyUSB0::INSTR");
     }
 
     #[test]

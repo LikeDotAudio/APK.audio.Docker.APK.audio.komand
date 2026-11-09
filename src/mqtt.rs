@@ -251,14 +251,16 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     let reading_filter = apkaudio_contracts::topics::visa_reading_wildcard(None)
         .map_err(|e| format!("reading wildcard: {e:?}"))?;
     if refresh_on {
-        eprintln!("   🔁 [KOMAND REFRESH] re-asking answered queries every {}s; learning them from {}",
-                  config.refresh_seconds, reading_filter);
+        eprintln!("   🔁 [KOMAND REFRESH] re-asking answered queries over {}s per host, at least {} ms apart; learning them from {}",
+                  config.refresh_seconds, config.refresh_min_gap_ms, reading_filter);
         client.subscribe(&reading_filter, QoS::AtMostOnce).await?;
     } else {
         eprintln!("   ⏸️  [KOMAND REFRESH] off (refresh_seconds = {}, refresh_never {})",
                   config.refresh_seconds, if refresh.armed() { "set" } else { "empty" });
     }
-    let mut refresh_ticker = tokio::time::interval(Duration::from_secs(config.refresh_seconds.max(1)));
+    // Often enough to catch each host's turn; refresh.rs decides whose it is.
+    let mut refresh_ticker = tokio::time::interval(Duration::from_millis(250));
+    let mut hosts: HashMap<String, String> = HashMap::new();
     refresh_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     refresh_ticker.tick().await; // the first tick is immediate; the first re-ask waits a period
 
@@ -315,7 +317,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     // THE SWEEP RECORDER (`sweep.rs`): the same VISA device records say which
     // analyzers are connected; the recording is `sweep_record.rs`.
     let mut sweeper = crate::sweep::Sweeper::new(config.sweep.clone());
-    let watch_devices = config.hour.enabled || sweeper.enabled();
+    let watch_devices = config.hour.enabled || sweeper.enabled() || refresh_on;
     let started_iso = apkaudio_contracts::time::iso_from_unix_ms(wall_ms());
     let mut recorder = crate::sweep_record::Recorder::new(
         if config.sweep_record {
@@ -501,14 +503,16 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 continue;
             }
             _ = refresh_ticker.tick(), if refresh_on && refresh.len() > 0 && !hour.held() => {
-                let due = refresh.due(apkaudio_contracts::topics::DEVICE_WRITE_LEAF);
+                let due = refresh.paced(wall_ms() as f64 / 1000.0, config.refresh_seconds as f64,
+                                        config.refresh_min_gap_ms as f64 / 1000.0,
+                                        apkaudio_contracts::topics::DEVICE_WRITE_LEAF,
+                                        |base| hosts.get(base).cloned());
                 for (topic, scpi) in &due {
                     // Not retained: a query is an instant, and a retained one
                     // would be asked again by every write daemon that connects.
                     apk_plugin_runner::loopback::published(
                         client.publish(topic, QoS::AtLeastOnce, false, scpi.as_bytes()).await.is_ok());
                 }
-                eprintln!("   🔁 [KOMAND REFRESH] re-asked {} answered quer{}", due.len(), if due.len() == 1 { "y" } else { "ies" });
                 continue;
             }
             ev = eventloop.poll() => ev,
@@ -549,7 +553,11 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 {
                     if payload_str.trim().is_empty() {
                         devices.remove(&p.topic);
+                        hosts.remove(p.topic.as_ref() as &str);
                     } else if let Ok(doc) = serde_json::from_str::<serde_json::Value>(&payload_str) {
+                        if let Some(resource) = doc.get("resource").and_then(|v| v.as_str()) {
+                            hosts.insert(p.topic.to_string(), crate::refresh::host_of_resource(resource));
+                        }
                         let connected = doc.get("connected").and_then(|v| v.as_i64().or_else(|| v.as_bool().map(i64::from))) == Some(1);
                         if let Some((_, model)) = crate::readings::device_base_and_model(&format!("{}/_", p.topic)) {
                             devices.insert(p.topic.to_string(), (model, connected));
