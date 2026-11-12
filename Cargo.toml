@@ -15,12 +15,12 @@ edition = "2024"
 # reaches komand only when this tag is moved — a staged upgrade. The SDK is
 # public, so NODE.BareMetal's image (which builds this crate) fetches it with
 # the crates; Cargo.lock pins the tag's commit.
-apkaudio-contracts = { git = "https://github.com/LikeDotAudio/APK.plugin.SDK", tag = "sdk-v2.4" }
+apkaudio-contracts = { git = "https://github.com/LikeDotAudio/APK.plugin.SDK", tag = "sdk-v2.5" }
 # The loopback telemetry server and counters only (ROAD-3478) — komand does not
 # run on the runner's serve(), but GET /status and /telemetry are the runner's
 # loopback.rs, so the document NODE.BareMetal's supervisor reads is the same one
 # every plugin serves. Same tag as contracts, so one contracts crate resolves.
-apk-plugin-runner = { git = "https://github.com/LikeDotAudio/APK.plugin.SDK", tag = "sdk-v2.4" }
+apk-plugin-runner = { git = "https://github.com/LikeDotAudio/APK.plugin.SDK", tag = "sdk-v2.5" }
 tokio = { version = "1", features = ["full"] }
 rumqttc = "0.24.0"
 serde = { version = "1.0", features = ["derive"] }
