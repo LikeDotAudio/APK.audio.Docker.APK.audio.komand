@@ -153,12 +153,20 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
 mod tests {
     use super::*;
 
+    /// A file of its own for every call (ROAD-3780). The name used to be the
+    /// body's LENGTH, so the three tests loading "[komand]\nenabled = true\n"
+    /// shared one path under cargo's parallel runner: one truncated it while
+    /// another read it, and load_config saw no [komand] section.
     fn load(body: &str) -> Config {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!("komand-config-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(format!("{}.ini", body.len()));
+        let path = dir.join(format!("{}.ini", NEXT.fetch_add(1, Ordering::Relaxed)));
         std::fs::write(&path, body).unwrap();
-        load_config(path.to_str().unwrap()).unwrap()
+        let config = load_config(path.to_str().unwrap()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        config
     }
 
     #[test]

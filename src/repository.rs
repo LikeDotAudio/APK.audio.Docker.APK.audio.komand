@@ -787,9 +787,12 @@ mod tests {
     /// it cannot find the thing it ratchets is worse than no ratchet.
     #[test]
     fn the_unresolvable_donor_pairs_can_only_fall() {
-        /// Measured 2026-09-10 against the 16 models in `Instruments:VISA`.
+        /// Measured 2026-09-10 against the 16 models in `Instruments:VISA`
+        /// (44). 2026-11-12 (ROAD-3780): the selector individuals had pushed it
+        /// to 53; root-anchoring fourteen of the 54641D's headers so they read
+        /// as the DS1104Z's brought it to 39.
         /// Lower it when a repair lands; raising it is a decision, in a plan.
-        const CEILING: usize = 44;
+        const CEILING: usize = 39;
 
         let root = crate::tools::komand_root().expect(
             "no Instruments tree found -- the pairs cannot be enumerated, and a ratchet \
