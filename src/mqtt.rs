@@ -265,6 +265,8 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     let mut recording = false;
     if refresh_on {
         client.subscribe(crate::refresh::RECORD_TOPIC, QoS::AtLeastOnce).await?;
+        // K (KILL) per unit, retained: a killed unit is never re-asked (refresh.rs)
+        client.subscribe(crate::refresh::KILL_FILTER, QoS::AtLeastOnce).await?;
     }
     refresh_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     refresh_ticker.tick().await; // the first tick is immediate; the first re-ask waits a period
@@ -361,6 +363,9 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     ];
     if refresh_on {
         resubscribe.push((reading_filter.clone(), QoS::AtMostOnce));
+        // RECORD and K (KILL): retained, so a reconnect replays them — but only if renewed
+        resubscribe.push((crate::refresh::RECORD_TOPIC.to_string(), QoS::AtLeastOnce));
+        resubscribe.push((crate::refresh::KILL_FILTER.to_string(), QoS::AtLeastOnce));
     }
     for input in crate::self_test::inputs()? {
         resubscribe.push((input, QoS::AtLeastOnce));
@@ -529,6 +534,9 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                 }
                 if p.topic == crate::refresh::RECORD_TOPIC {
                     recording = crate::refresh::record_on(&String::from_utf8_lossy(&p.payload));
+                    continue;
+                }
+                if refresh.control(&p.topic, &p.payload) {
                     continue;
                 }
 

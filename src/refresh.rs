@@ -40,12 +40,27 @@
 //!
 //! ONLY WHILE RECORDING. Stopped, nothing is asked: a reading then ages honestly and
 //! the tally reads untrusted, rather than the instruments being kept busy unasked.
+//!
+//! NEVER A KILLED UNIT. K (KILL) on the Capture Timeline (owner, 2026-11-12: "kill the
+//! recording and playing of this") is retained per unit on the recorder's
+//! `capture-recorder/incoming/kill/<capture>` as `{device, on}`; while it holds, nothing
+//! of that unit's is re-asked here either. Let go (an empty payload), it is again.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// RECORD / STOP (CAPTURE.Recorder topic.rs): stopped, the bench is silent. Owner,
 /// 2026-11-09: "it should be silent". Retained, so a restart knows at once.
 pub const RECORD_TOPIC: &str = "APK.audio/System/Protocols/capture-recorder/incoming/record";
+
+/// K (KILL), retained per unit (CAPTURE.Recorder topic.rs KILL_ROOT): `{device, on: true}`.
+pub const KILL_ROOT: &str = "APK.audio/System/Protocols/capture-recorder/incoming/kill";
+pub const KILL_FILTER: &str = "APK.audio/System/Protocols/capture-recorder/incoming/kill/+";
+
+/// A recorder unit key (`visa/DMM/34401A/DevttyUSB0`) as the device base topic it reads under.
+pub fn base_of_unit(device: &str) -> Option<String> {
+    let (proto, rest) = device.split_once('/')?;
+    (!proto.is_empty() && !rest.is_empty()).then(|| format!("APK.audio/System/Protocols/{proto}/Device/{rest}"))
+}
 
 /// Whether a RECORD_TOPIC payload says record. Anything unreadable is STOP: off is safe.
 pub fn record_on(payload: &str) -> bool {
@@ -65,6 +80,8 @@ pub struct Refresh {
     asked: BTreeMap<String, BTreeSet<String>>,
     /// Per host: when it may be asked next, and how far round its list it is.
     pace: HashMap<String, (f64, usize)>,
+    /// KILL topic -> the device base it holds: never re-asked while it holds.
+    killed: BTreeMap<String, String>,
 }
 
 /// What a resource shares a bus with: the gateway's address, or the port itself.
@@ -94,7 +111,29 @@ impl Refresh {
             .filter(|r| !r.is_empty())
             .map(keywords)
             .collect();
-        Refresh { never, asked: BTreeMap::new(), pace: HashMap::new() }
+        Refresh { never, asked: BTreeMap::new(), pace: HashMap::new(), killed: BTreeMap::new() }
+    }
+
+    /// A message on KILL_FILTER (true), held or let go; anything else is not one (false).
+    /// Anything unreadable lets go — the recorder reads it the same way.
+    pub fn control(&mut self, topic: &str, payload: &[u8]) -> bool {
+        let Some(seg) = topic.strip_prefix(KILL_ROOT).and_then(|r| r.strip_prefix('/')) else { return false };
+        if seg.is_empty() || seg.contains('/') {
+            return false;
+        }
+        let held = serde_json::from_slice::<serde_json::Value>(payload).ok()
+            .filter(|v| v.get("on").and_then(serde_json::Value::as_bool).unwrap_or(false))
+            .and_then(|v| v.get("device").and_then(serde_json::Value::as_str).and_then(base_of_unit));
+        match held {
+            Some(base) => { self.killed.insert(topic.to_string(), base); }
+            None => { self.killed.remove(topic); }
+        }
+        true
+    }
+
+    /// Whether a device base is KILLed.
+    pub fn is_killed(&self, base: &str) -> bool {
+        self.killed.values().any(|b| b == base)
     }
 
     /// `(write topic, query)` for each host whose turn has come: at most one per host.
@@ -103,6 +142,9 @@ impl Refresh {
                  host_of: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
         let mut hosts: BTreeMap<String, Vec<(&String, &String)>> = BTreeMap::new();
         for (base, qs) in &self.asked {
+            if self.killed.values().any(|b| b == base) {
+                continue; // K: never re-asked while it holds
+            }
             let host = host_of(base).unwrap_or_else(|| base.clone());
             hosts.entry(host).or_default().extend(qs.iter().map(|q| (base, q)));
         }
@@ -184,6 +226,26 @@ mod tests {
         ] {
             assert!(!r.allowed(no), "{no} must not be re-asked");
         }
+    }
+
+    #[test]
+    fn a_killed_unit_is_never_reasked_until_let_go() {
+        let mut r = Refresh::new(NEVER);
+        let base = "APK.audio/System/Protocols/visa/Device/DMM/34401A/DevttyUSB2";
+        let other = "APK.audio/System/Protocols/visa/Device/DMM/34401A/DevttyUSB3";
+        r.remember(base, "FUNC?");
+        r.remember(other, "FUNC?");
+        let topic = format!("{KILL_ROOT}/visa-DMM-34401A-DevttyUSB2");
+        assert!(r.control(&topic, br#"{"device":"visa/DMM/34401A/DevttyUSB2","on":true}"#));
+        assert!(r.is_killed(base) && !r.is_killed(other));
+        let due = r.paced(0.0, 60.0, 0.0, "Write", |_| None);
+        assert_eq!(due, vec![(format!("{other}/Write"), "FUNC?".to_string())]);
+        assert!(r.control(&topic, b""), "an empty retained payload lets go");
+        assert!(!r.is_killed(base));
+        let due = r.paced(100.0, 60.0, 0.0, "Write", |_| None);
+        assert!(due.iter().any(|(t, _)| t == &format!("{base}/Write")));
+        assert!(!r.control(RECORD_TOPIC, b"1"), "not a kill topic");
+        assert_eq!(base_of_unit("visa/Power/66104A/Dev730-7").as_deref(), Some("APK.audio/System/Protocols/visa/Device/Power/66104A/Dev730-7"));
     }
 
     #[test]
