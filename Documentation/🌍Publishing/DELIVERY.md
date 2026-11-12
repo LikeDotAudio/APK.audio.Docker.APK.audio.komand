@@ -49,5 +49,12 @@ The root `./.apk.scripts/check.sh komand` lane (a default lane) runs `cargo test
 - **SDK at `sdk-v0.7`** (3f40e31) — `Cargo.toml` takes `apkaudio-contracts` by `tag = "sdk-v0.7"`; `Cargo.lock` pins 017faf3. Verified 2026-10-31: `./check.sh` passes — 101 tests, `check-tables --strict` 59 findings all owner-accepted, derived files current (`CommandList.csv` 3748 commands).
 - **SDK `sdk-v0.9`** (PLAN-3432.01) — `Cargo.toml` takes the SDK at `tag = "sdk-v0.9"`; `Cargo.lock` re-resolved minimally against GitHub. Verified 2026-10-31: the tree alone (`git archive`, no `.cargo` patch) against GitHub, `cargo check --all-targets --locked` in `.` passes (its `cargo test` needs the monorepo's Instruments tree: 2 tests fail alone, all 101 pass in the checkout); one `apkaudio-contracts` in the lock.
 
+## Delivered 2026-11-11 – 2026-11-12
+
+From this repository's own commits (the commit message is the record):
+
+- fix(komand): every write to a VISA unit names its asker; the hour and the sweep take only their own /Reply (ROAD-3684) (`d021ca1`)
+- pin sdk-v2.4 (ROAD-3731: contracts 2.4.0 published) (`27c3004`)
+
 ## Releases
 - **Released `2.0.0`, tag `v2.0.0`** (2026-11-01, ROAD-3452, the owner's V2) — on `sdk-v2.0` (contracts 2.0.0); every manifest says 2.0.0; GitHub release `v2.0.0`.
