@@ -516,7 +516,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                     // Not retained: a query is an instant, and a retained one
                     // would be asked again by every write daemon that connects.
                     apk_plugin_runner::loopback::published(
-                        client.publish(topic, QoS::AtLeastOnce, false, scpi.as_bytes()).await.is_ok());
+                        client.publish(topic, QoS::AtLeastOnce, false, crate::asker::write_payload(topic, scpi, crate::asker::REFRESH)).await.is_ok());
                 }
                 continue;
             }
@@ -654,7 +654,10 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                         let raw = env.get("raw").and_then(|v| v.as_str()).unwrap_or("");
                         // The hour's self-test answers — and a refused one,
                         // which carries `error` and no `raw`.
-                        if hour.phase() == crate::the_hour::Phase::SelfTest {
+                        // ITS OWN ANSWERS ONLY (ROAD-3684): the hour and the
+                        // sweep take a /Reply by its asker's id, never by its
+                        // command text — Certify's *TST? is not the hour's.
+                        if hour.phase() == crate::the_hour::Phase::SelfTest && crate::asker::is_mine(&env, crate::asker::HOUR) {
                             if let Some((base, _)) = crate::readings::device_base_and_model(&p.topic) {
                                 let error = env.get("error").and_then(|v| v.as_str());
                                 let raw_opt = env.get("raw").and_then(|v| v.as_str());
@@ -665,7 +668,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                         }
                         // The sweep recorder's own writes: read here, and by
                         // nothing below (its compound is no command of the table).
-                        if sweeper.driving() > 0 {
+                        if sweeper.driving() > 0 && crate::asker::is_mine(&env, crate::asker::SWEEP) {
                             if let Some((base, _)) = crate::readings::device_base_and_model(&p.topic) {
                                 let error = env.get("error").and_then(|v| v.as_str());
                                 let raw_opt = env.get("raw").and_then(|v| v.as_str());
@@ -1055,8 +1058,9 @@ async fn perform_sweep(client: &AsyncClient, recorder: &mut crate::sweep_record:
     for action in actions {
         match action {
             Action::Send { topic, scpi } => {
+                let payload = crate::asker::write_payload(&topic, &scpi, crate::asker::SWEEP);
                 apk_plugin_runner::loopback::published(client
-                    .publish(topic, QoS::AtLeastOnce, false, scpi.into_bytes()).await.is_ok());
+                    .publish(topic, QoS::AtLeastOnce, false, payload).await.is_ok());
             }
             Action::Sweep { topic, device, body } => {
                 // RETAINED: a view opened later draws the last sweep at once.
@@ -1101,8 +1105,9 @@ async fn perform_hour(client: &AsyncClient, actions: Vec<crate::the_hour::Action
             }
             Action::Send { topic, scpi } => {
                 eprintln!("   🧪 [KOMAND HOUR] self-test: {topic} ← {scpi}");
+                let payload = crate::asker::write_payload(&topic, &scpi, crate::asker::HOUR);
                 apk_plugin_runner::loopback::published(client
-                    .publish(topic, QoS::AtLeastOnce, false, scpi.into_bytes()).await.is_ok());
+                    .publish(topic, QoS::AtLeastOnce, false, payload).await.is_ok());
             }
             Action::Report { topic, body } => {
                 eprintln!("   🧪 [KOMAND HOUR] report {topic}: {body}");

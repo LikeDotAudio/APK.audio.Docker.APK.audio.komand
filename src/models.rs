@@ -90,6 +90,12 @@ pub struct KomandHandler {
     /// the VISA resource (`gpib7,30,4::INSTR` → `chan = 5`).
     #[serde(default)]
     pub params: std::collections::HashMap<String, String>,
+
+    /// Who is asking, said back on the unit's `/Reply` (`correlation_id`,
+    /// ROAD-3684): a panel that asks through KOMAND names itself here (the
+    /// OS panel-live loop sends `panel-live:<client>`). Absent: `komand`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asker: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

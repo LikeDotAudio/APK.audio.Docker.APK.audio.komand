@@ -27,6 +27,7 @@ mod clock_ledger;
 mod tools;
 mod self_test;
 mod sweep;
+mod asker;
 mod sweep_record;
 
 use clap::{Parser, Subcommand};

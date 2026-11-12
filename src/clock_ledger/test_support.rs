@@ -32,6 +32,7 @@ pub(super) fn msg_for(word: &str, target: &str, command: &str, input: &str) -> I
             target: Some(target.to_string()),
             model: Some("33500B".to_string()),
             params: Default::default(),
+            asker: None,
         }),
         ..msg(word)
     }
@@ -55,6 +56,7 @@ pub(super) fn handler() -> crate::models::KomandHandler {
         target: None,
         model: None,
         params: Default::default(),
+        asker: None,
     }
 }
 
@@ -87,5 +89,6 @@ pub(super) fn gen1_handler() -> crate::models::KomandHandler {
         target: Some(GEN1.to_string()),
         model: Some("33500B".to_string()),
         params: Default::default(),
+        asker: None,
     }
 }

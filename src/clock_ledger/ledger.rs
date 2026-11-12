@@ -210,6 +210,7 @@ mod tests {
                 target: Some("APK.audio/System/Protocols/visa/Device/GEN/33500B/Dev1/Write".to_string()),
                 model: Some("33500B".to_string()),
                 params: Default::default(),
+                asker: None,
             }),
             model: Some("33500B".to_string()),
             device: Some("33500B".to_string()),

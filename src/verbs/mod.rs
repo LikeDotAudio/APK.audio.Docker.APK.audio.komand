@@ -284,9 +284,11 @@ pub async fn dispatch(
     verb: &str,
 ) {
     let target = komand.target.as_deref().filter(|t| !t.is_empty());
+    // A VISA unit's /Write carries its asker's id (ROAD-3684, asker.rs).
+    let asker = komand.asker.as_deref().filter(|a| !a.is_empty()).unwrap_or(crate::asker::KOMAND);
     let (topic, payload) = match target {
-        Some(t) => (t, scpi),
-        None => (config.topic_publish.as_str(), enveloped),
+        Some(t) => (t, crate::asker::write_payload(t, scpi, asker)),
+        None => (config.topic_publish.as_str(), enveloped.as_bytes().to_vec()),
     };
 
     if target.is_some() {
@@ -307,7 +309,7 @@ pub async fn dispatch(
     )
     .await;
     if let Err(e) = client
-        .send(topic, Qos::AtMostOnce, false, payload.as_bytes())
+        .send(topic, Qos::AtMostOnce, false, payload)
         .await
     {
         eprintln!("   ❌ [KOMAND MQTT] Failed to relay {} command: {}", verb, e);
@@ -918,5 +920,23 @@ mod publisher_seam {
         let (_, qos, retain, body) = &sent[0];
         assert_eq!((*qos, *retain), (Qos::AtMostOnce, false));
         assert!(String::from_utf8_lossy(body).contains("hello"));
+        drop(sent);
+
+        // ROAD-3684: a press on a VISA unit's /Write carries its asker's id —
+        // the handler's own (the OS panel-live loop names itself), else `komand`.
+        let w = "APK.audio/System/Protocols/visa/Device/DMM/34401A/DevttyUSB0/Write";
+        let mut h: crate::models::KomandHandler = serde_json::from_value(serde_json::json!({
+            "enable": true, "komand_type": "nab", "command": "Read_Voltage", "target": w})).unwrap();
+        super::dispatch(&rec, &config, &h, ":READ?", ":READ?", "NAB").await;
+        h.asker = Some("panel-live:tab-7".into());
+        super::dispatch(&rec, &config, &h, ":READ?", ":READ?", "NAB").await;
+        let writes: Vec<serde_json::Value> = rec.0.lock().unwrap().iter()
+            .filter(|(topic, ..)| topic == w)
+            .map(|(_, _, _, body)| serde_json::from_slice(body).unwrap())
+            .collect();
+        assert_eq!(writes, vec![
+            serde_json::json!({"command": ":READ?", "correlation_id": "komand"}),
+            serde_json::json!({"command": ":READ?", "correlation_id": "panel-live:tab-7"}),
+        ]);
     }
 }
