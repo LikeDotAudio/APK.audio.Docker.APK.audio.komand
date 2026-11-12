@@ -55,6 +55,10 @@ From this repository's own commits (the commit message is the record):
 
 - fix(komand): every write to a VISA unit names its asker; the hour and the sweep take only their own /Reply (ROAD-3684) (`d021ca1`)
 - pin sdk-v2.4 (ROAD-3731: contracts 2.4.0 published) (`27c3004`)
+- REFRESH never re-asks a KILLed unit: K (KILL) retained per unit on capture-recorder/incoming/kill/<capture> (`7340817`)
+- REFRESH never re-asks a tombstoned unit: only one whose VISA record says connected (and not reachable 0) (`0dd21f4`)
+- mqtt.rs: start_mqtt_client's per-topic arms become handler functions (ROAD-3758) (`620dcd9`)
+- ROAD-3780: the donor-pair ratchet comes down to 39; config tests each load their own file (`a51f81e`)
 
 ## Releases
 - **Released `2.0.0`, tag `v2.0.0`** (2026-11-01, ROAD-3452, the owner's V2) — on `sdk-v2.0` (contracts 2.0.0); every manifest says 2.0.0; GitHub release `v2.0.0`.
