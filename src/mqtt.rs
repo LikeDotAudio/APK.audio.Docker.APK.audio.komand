@@ -347,6 +347,10 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
     } else {
         eprintln!("   ⏸️  [KOMAND SWEEP] off (sweep_enabled = false)");
     }
+    // REFRESH re-asks only a unit its VISA record says is connected (refresh.rs): it needs them too
+    if refresh_on && !config.hour.enabled && !sweeper.enabled() {
+        client.subscribe(&device_filter, QoS::AtMostOnce).await?;
+    }
     let mut sweep_ticker = tokio::time::interval(Duration::from_millis(50));
     sweep_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
@@ -374,7 +378,7 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
         resubscribe.push((device_filter.clone(), QoS::AtMostOnce));
         resubscribe.push((rehearse_topic.clone(), QoS::AtMostOnce));
         resubscribe.push((self_test_filter.clone(), QoS::AtMostOnce));
-    } else if sweeper.enabled() {
+    } else if sweeper.enabled() || refresh_on {
         resubscribe.push((device_filter.clone(), QoS::AtMostOnce));
     }
     let mut connected_before = false;
@@ -571,11 +575,14 @@ pub async fn start_mqtt_client(config: Config, repo: Arc<KomandRepository>) -> R
                     if payload_str.trim().is_empty() {
                         devices.remove(&p.topic);
                         hosts.remove(p.topic.as_ref() as &str);
+                        refresh.record(&p.topic, None); // reaped: a tombstone, never re-asked
                     } else if let Ok(doc) = serde_json::from_str::<serde_json::Value>(&payload_str) {
                         if let Some(resource) = doc.get("resource").and_then(|v| v.as_str()) {
                             hosts.insert(p.topic.to_string(), crate::refresh::host_of_resource(resource));
                         }
                         let connected = doc.get("connected").and_then(|v| v.as_i64().or_else(|| v.as_bool().map(i64::from))) == Some(1);
+                        let reachable = doc.get("reachable").and_then(|v| v.as_i64().or_else(|| v.as_bool().map(i64::from))) != Some(0);
+                        refresh.record(&p.topic, Some(connected && reachable));
                         if let Some((_, model)) = crate::readings::device_base_and_model(&format!("{}/_", p.topic)) {
                             devices.insert(p.topic.to_string(), (model, connected));
                         }

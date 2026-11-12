@@ -41,6 +41,12 @@
 //! ONLY WHILE RECORDING. Stopped, nothing is asked: a reading then ages honestly and
 //! the tally reads untrusted, rather than the instruments being kept busy unasked.
 //!
+//! NEVER A DEAD UNIT (owner, 2026-11-12: "the device should [stop] when the tombstone
+//! publishes"). Only a unit whose VISA record says `connected: 1` is re-asked; a record
+//! reaped (empty) or never seen is a tombstone — unreachable is dead, unknown unproven.
+//! Measured before: SYST:VERS? kept going to the six 66xxx modules, both 6060Bs and both
+//! 54641Ds while Plugin-VISA bounced every one ("no connected resource").
+//!
 //! NEVER A KILLED UNIT. K (KILL) on the Capture Timeline (owner, 2026-11-12: "kill the
 //! recording and playing of this") is retained per unit on the recorder's
 //! `capture-recorder/incoming/kill/<capture>` as `{device, on}`; while it holds, nothing
@@ -82,6 +88,8 @@ pub struct Refresh {
     pace: HashMap<String, (f64, usize)>,
     /// KILL topic -> the device base it holds: never re-asked while it holds.
     killed: BTreeMap<String, String>,
+    /// Device base -> connected, from VISA's records. Absent = reaped or never seen.
+    connected: BTreeMap<String, bool>,
 }
 
 /// What a resource shares a bus with: the gateway's address, or the port itself.
@@ -111,7 +119,20 @@ impl Refresh {
             .filter(|r| !r.is_empty())
             .map(keywords)
             .collect();
-        Refresh { never, asked: BTreeMap::new(), pace: HashMap::new(), killed: BTreeMap::new() }
+        Refresh { never, asked: BTreeMap::new(), pace: HashMap::new(), killed: BTreeMap::new(), connected: BTreeMap::new() }
+    }
+
+    /// A VISA device record: `Some(connected)`, or None when it was reaped (an empty payload).
+    pub fn record(&mut self, base: &str, connected: Option<bool>) {
+        match connected {
+            Some(c) => { self.connected.insert(base.to_string(), c); }
+            None => { self.connected.remove(base); }
+        }
+    }
+
+    /// Re-askable now: its record says connected, and no K holds it.
+    pub fn live(&self, base: &str) -> bool {
+        self.connected.get(base) == Some(&true) && !self.is_killed(base)
     }
 
     /// A message on KILL_FILTER (true), held or let go; anything else is not one (false).
@@ -142,8 +163,8 @@ impl Refresh {
                  host_of: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
         let mut hosts: BTreeMap<String, Vec<(&String, &String)>> = BTreeMap::new();
         for (base, qs) in &self.asked {
-            if self.killed.values().any(|b| b == base) {
-                continue; // K: never re-asked while it holds
+            if !self.live(base) {
+                continue; // K holds it, or its record is reaped / not connected: a tombstone
             }
             let host = host_of(base).unwrap_or_else(|| base.clone());
             hosts.entry(host).or_default().extend(qs.iter().map(|q| (base, q)));
@@ -235,6 +256,8 @@ mod tests {
         let other = "APK.audio/System/Protocols/visa/Device/DMM/34401A/DevttyUSB3";
         r.remember(base, "FUNC?");
         r.remember(other, "FUNC?");
+        r.record(base, Some(true));
+        r.record(other, Some(true));
         let topic = format!("{KILL_ROOT}/visa-DMM-34401A-DevttyUSB2");
         assert!(r.control(&topic, br#"{"device":"visa/DMM/34401A/DevttyUSB2","on":true}"#));
         assert!(r.is_killed(base) && !r.is_killed(other));
@@ -246,6 +269,26 @@ mod tests {
         assert!(due.iter().any(|(t, _)| t == &format!("{base}/Write")));
         assert!(!r.control(RECORD_TOPIC, b"1"), "not a kill topic");
         assert_eq!(base_of_unit("visa/Power/66104A/Dev730-7").as_deref(), Some("APK.audio/System/Protocols/visa/Device/Power/66104A/Dev730-7"));
+    }
+
+    /// The tombstone: a unit whose record is reaped, says connected 0, or was never seen
+    /// is not re-asked (SYST:VERS? went to every bounced 66xxx module); connected again, it is.
+    #[test]
+    fn a_dead_or_unproven_unit_is_never_reasked() {
+        let mut r = Refresh::new(NEVER);
+        let dead = "APK.audio/System/Protocols/visa/Device/Power/66104A/Dev730-7";
+        let never = "APK.audio/System/Protocols/visa/Device/Load/6060B/Dev722";
+        let live = "APK.audio/System/Protocols/visa/Device/DMM/34401A/DevttyUSB2";
+        for b in [dead, never, live] { r.remember(b, "SYST:VERS?"); }
+        r.record(dead, Some(true));
+        r.record(live, Some(true));
+        r.record(dead, None); // reaped
+        let due = r.paced(0.0, 60.0, 0.0, "Write", |_| None);
+        assert_eq!(due, vec![(format!("{live}/Write"), "SYST:VERS?".to_string())]);
+        r.record(dead, Some(false));
+        assert!(!r.live(dead));
+        r.record(dead, Some(true));
+        assert!(r.paced(100.0, 60.0, 0.0, "Write", |_| None).iter().any(|(t, _)| t == &format!("{dead}/Write")));
     }
 
     #[test]
@@ -270,6 +313,7 @@ mod tests {
         let mut r = Refresh::new(NEVER);
         for (base, q) in [("a", "A?"), ("a", "B?"), ("b", "C?"), ("b", "D?"), ("usb", "E?")] {
             r.remember(base, q);
+            r.record(base, Some(true));
         }
         let host = |b: &str| (b != "usb").then(|| "gw".to_string());
         let sent = |r: &mut Refresh, t: f64| r.paced(t, 40.0, 1.0, "Write", host);
@@ -293,6 +337,7 @@ mod tests {
         for q in ["A?", "B?", "C?"] {
             r.remember("a", q);
         }
+        r.record("a", Some(true));
         assert_eq!(r.paced(0.0, 1.0, 5.0, "Write", |_| None).len(), 1);
         assert!(r.paced(4.9, 1.0, 5.0, "Write", |_| None).is_empty());
         assert_eq!(r.paced(5.0, 1.0, 5.0, "Write", |_| None).len(), 1);
