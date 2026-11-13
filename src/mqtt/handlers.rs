@@ -74,7 +74,7 @@ impl Agent {
         let Agent { ref client, ref config, ref repo, ref clock, ref mut hour, ref devices, .. } = *self;
         let now = clock.official_unix_ms();
         let actions = hour.tick(now, clock.measured(), || {
-            hour_targets(&devices, &repo, &config.hour.self_test_command, &config.hour.calibration_commands)
+            hour_targets(&devices, &repo, &config.hour)
         });
         perform_hour(client, actions).await;
     }
@@ -411,9 +411,9 @@ impl Agent {
 fn hour_targets(
     devices: &HashMap<String, (String, bool)>,
     repo: &KomandRepository,
-    command: &str,
-    calibration: &[String],
+    hour: &crate::the_hour::Settings,
 ) -> Vec<crate::the_hour::Target> {
+    let (command, calibration) = (&hour.self_test_command, &hour.calibration_commands);
     let mut out: Vec<crate::the_hour::Target> = devices
         .iter()
         .filter(|(_, (_, connected))| *connected)
@@ -426,6 +426,16 @@ fn hour_targets(
                 cal: calibration.iter()
                     .filter_map(|c| crate::the_hour::self_test_scpi(repo, model, c).map(|q| (c.clone(), q)))
                     .collect(),
+                // the steps after the test: each one's commands this model's own table has, once each
+                after: hour.after_steps.iter().map(|(_, names)| {
+                    let mut sent: Vec<String> = Vec::new();
+                    for q in names.iter().filter_map(|n| crate::the_hour::own_command_scpi(repo, model, n)) {
+                        if !sent.iter().any(|s| s.eq_ignore_ascii_case(&q)) {
+                            sent.push(q);
+                        }
+                    }
+                    sent
+                }).collect(),
             })
         })
         .collect();

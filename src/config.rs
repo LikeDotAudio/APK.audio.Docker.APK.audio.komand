@@ -97,7 +97,21 @@ pub fn load_config(path: &str) -> Result<Config, Box<dyn Error>> {
             .filter(|v| !v.is_empty()).unwrap_or(d.self_test_command),
         calibration_commands: section.get("hour_calibration_commands")
             .map(|v| v.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect())
-            .unwrap_or(d.calibration_commands),
+            .unwrap_or(d.calibration_commands.clone()),
+        after_steps: {
+            let names = |k: &str, dflt: Vec<String>| section.get(k)
+                .map(|v| v.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect())
+                .unwrap_or(dflt);
+            let mut steps = vec![
+                (secs("hour_reset_seconds", crate::the_hour::RESET_AT_MS).max(0),
+                 names("hour_reset_commands", crate::the_hour::reset_commands())),
+                (secs("hour_clear_seconds", crate::the_hour::CLEAR_AT_MS).max(0),
+                 names("hour_clear_commands", crate::the_hour::clear_commands())),
+            ];
+            steps.retain(|(_, n)| !n.is_empty()); // an empty list turns that step off
+            steps.sort_by_key(|(at, _)| *at);
+            steps
+        },
     };
     let hour = crate::the_hour::Settings { boom_ms: hour.boom_ms.min(hour.lead_ms), ..hour };
 

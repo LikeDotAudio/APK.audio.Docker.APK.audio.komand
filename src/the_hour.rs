@@ -18,8 +18,22 @@
 //!   H                 `self_test`     `*TST?` once to every connected
 //!                                     instrument whose model's table has the
 //!                                     self-test command (`Get_Tst`)
-//!   all answered,     `running`       a report per device at `<device>/SelfTest`,
-//!   or H + timeout                    recording resumes
+//!   H + 45 s          (self_test)     every unit that was tested is RESET — its
+//!                                     own table's `Reset_Device` (owner, 2026-11-12:
+//!                                     "at 45 second all devices that were tested reset")
+//!   H + 1 min         (self_test)     every tested unit is CLEARED and BEEPS — its
+//!                                     own `*CLS` and `Do_System_Beeper` ("then clear
+//!                                     and beep at 1 min after the hour")
+//!   all answered and  `running`       a report per device at `<device>/SelfTest`,
+//!   every step sent,                  recording resumes
+//!   or H + timeout
+//!
+//! THE STEPS AFTER THE TEST (`hour_reset_*`, `hour_clear_*`) are table command
+//! names, like the calibration queries: a model is sent those its OWN table has,
+//! at the step's second after the hour, whether or not it answered (it was
+//! tested). The hold lasts until the last step is sent, so no other asker talks
+//! to a unit while it resets — the self-test has an EXPECTED TIME, said in the
+//! hour document (`selfTestSteps`), not just a timeout.
 //!
 //! ONE RETAINED DOCUMENT, `APK.audio/Time/Hour` (contracts `timeHour`,
 //! payload `TimeHour`), and every held phase carries `until`: a reader treats a
@@ -71,6 +85,20 @@ pub struct Settings {
     /// "time since last calibration is kept with the log of the device"). Command names
     /// in each model's table; a model asks those its own table has.
     pub calibration_commands: Vec<String>,
+    /// THE STEPS AFTER THE TEST: (ms after the hour, table command names), in order.
+    /// Every tested unit is sent the ones its own table has when the step falls due.
+    pub after_steps: Vec<(i64, Vec<String>)>,
+}
+
+/// The defaults of the steps after the test (owner, 2026-11-12).
+pub const RESET_AT_MS: i64 = 45_000;
+pub const CLEAR_AT_MS: i64 = 60_000;
+pub fn reset_commands() -> Vec<String> {
+    vec!["Reset_Device".to_string()]
+}
+pub fn clear_commands() -> Vec<String> {
+    // every table's own spelling of *CLS, then its beeper
+    ["Clear_Status", "Do_Cls", "Do_Clear_Status", "Do_System_Beeper"].iter().map(|c| c.to_string()).collect()
 }
 
 impl Default for Settings {
@@ -83,6 +111,7 @@ impl Default for Settings {
             self_test_timeout_ms: 60_000,
             self_test_command: "Get_Tst".to_string(),
             calibration_commands: vec![CAL_DATE.to_string(), CAL_TIME.to_string(), CAL_COUNT.to_string()],
+            after_steps: vec![(RESET_AT_MS, reset_commands()), (CLEAR_AT_MS, clear_commands())],
         }
     }
 }
@@ -116,6 +145,9 @@ pub struct Target {
     pub scpi: String,
     /// (table name, SCPI) of each calibration query the model's table has.
     pub cal: Vec<(String, String)>,
+    /// The SCPI of each step after the test, one list per `Settings::after_steps`
+    /// entry — the commands of that step this model's own table has.
+    pub after: Vec<Vec<String>>,
 }
 
 /// What `mqtt.rs` must do.
@@ -344,6 +376,10 @@ pub struct TheHour {
     cal_answers: BTreeMap<String, BTreeMap<String, String>>,
     /// Each device's last report (read back from the retained `<device>/SelfTest`).
     previous: BTreeMap<String, serde_json::Value>,
+    /// Every unit sent the self-test this cycle (answered or not): the steps go to these.
+    tested: Vec<Target>,
+    /// How many of `after_steps` have been sent this cycle, and when each was.
+    steps_done: Vec<i64>,
 }
 
 impl TheHour {
@@ -351,7 +387,8 @@ impl TheHour {
         let hour_ms = next_hour_ms(now_ms, utc_offset_minutes);
         TheHour { s, utc_offset_minutes, phase: Phase::Running, hour_ms, rehearsal: false,
                   pending: BTreeMap::new(), results: Vec::new(), cal_pending: BTreeMap::new(),
-                  cal_answers: BTreeMap::new(), previous: BTreeMap::new() }
+                  cal_answers: BTreeMap::new(), previous: BTreeMap::new(),
+                  tested: Vec::new(), steps_done: Vec::new() }
     }
 
     /// A device's retained `<device>/SelfTest` report, read back: where its calibration
@@ -367,6 +404,38 @@ impl TheHour {
 
     fn waiting(&self) -> bool {
         !self.pending.is_empty() || self.cal_pending.values().any(|m| !m.is_empty())
+    }
+
+    /// Every step after the test sent (or there was nothing tested to send them to).
+    fn steps_finished(&self) -> bool {
+        self.tested.is_empty() || self.steps_done.len() >= self.s.after_steps.len()
+    }
+
+    /// When the hold ends if every unit answers: the last step's second, or the hour.
+    fn expected_end(&self) -> i64 {
+        self.hour_ms + self.s.after_steps.last().map(|(at, _)| *at).unwrap_or(0)
+    }
+
+    /// Send every step that has fallen due to every tested unit, in order.
+    fn due_steps(&mut self, now_ms: i64) -> Vec<Action> {
+        let mut out = Vec::new();
+        if self.tested.is_empty() {
+            return out;
+        }
+        while let Some((at, _)) = self.s.after_steps.get(self.steps_done.len()) {
+            if now_ms < self.hour_ms + at {
+                break;
+            }
+            let i = self.steps_done.len();
+            for t in &self.tested {
+                let write = format!("{}/{}", t.base, apkaudio_contracts::topics::DEVICE_WRITE_LEAF);
+                for scpi in t.after.get(i).into_iter().flatten() {
+                    out.push(Action::Send { topic: write.clone(), scpi: scpi.clone() });
+                }
+            }
+            self.steps_done.push(now_ms);
+        }
+        out
     }
 
     pub fn phase(&self) -> Phase {
@@ -404,14 +473,24 @@ impl TheHour {
         match self.phase {
             Phase::Boom => Some(self.hour_ms - self.s.lead_ms + self.s.boom_ms),
             Phase::Reconnecting => Some(self.hour_ms),
-            Phase::SelfTest => Some(self.hour_ms + self.s.self_test_timeout_ms),
+            Phase::SelfTest => Some(self.hour_ms + self.s.self_test_timeout_ms.max(self.expected_end() - self.hour_ms)),
             Phase::Running => None,
         }
     }
 
     fn enter(&mut self, phase: Phase, now_ms: i64, official: bool, summary: Option<(usize, usize, usize)>) -> Action {
         self.phase = phase;
-        Action::Announce(document(phase, self.hour_ms, now_ms, self.until(), official, summary, self.rehearsal))
+        let mut doc = document(phase, self.hour_ms, now_ms, self.until(), official, summary, self.rehearsal);
+        if phase == Phase::SelfTest && !self.s.after_steps.is_empty() {
+            if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&doc) {
+                v["expected"] = iso_from_unix_ms(self.expected_end()).into();
+                v["selfTestSteps"] = self.s.after_steps.iter()
+                    .map(|(at, names)| serde_json::json!({"at": iso_from_unix_ms(self.hour_ms + at), "commands": names}))
+                    .collect::<Vec<_>>().into();
+                doc = v.to_string();
+            }
+        }
+        Action::Announce(doc)
     }
 
     /// Advance to whatever `now` says. `targets` is asked only at the top of
@@ -454,6 +533,8 @@ impl TheHour {
                     self.pending.clear();
                     self.cal_pending.clear();
                     self.cal_answers.clear();
+                    self.tested.clear();
+                    self.steps_done.clear();
                     if self.s.self_test {
                         for t in targets.take().map(|f| f()).unwrap_or_default() {
                             let write = format!("{}/{}", t.base, apkaudio_contracts::topics::DEVICE_WRITE_LEAF);
@@ -463,15 +544,25 @@ impl TheHour {
                                 out.push(Action::Send { topic: write.clone(), scpi: scpi.clone() });
                                 self.cal_pending.entry(t.base.clone()).or_default().insert(scpi.trim().to_string(), name.clone());
                             }
+                            self.tested.push(t.clone());
                             self.pending.insert(t.base.clone(), t);
                         }
                     }
-                    if !self.waiting() {
+                    out.extend(self.due_steps(now_ms));
+                    if !self.waiting() && self.steps_finished() {
                         out.extend(self.finish(now_ms, official));
                         return out;
                     }
                 }
                 Phase::SelfTest => {
+                    out.extend(self.due_steps(now_ms));
+                    if !self.steps_finished() {
+                        return out;
+                    }
+                    if !self.waiting() {
+                        out.extend(self.finish(now_ms, official));
+                        return out;
+                    }
                     if now_ms < self.hour_ms + self.s.self_test_timeout_ms {
                         return out;
                     }
@@ -500,7 +591,7 @@ impl TheHour {
             if let (None | Some(""), Some(raw)) = (error, raw) {
                 self.cal_answers.entry(base.to_string()).or_default().insert(name, raw.trim().to_string());
             }
-            if !self.waiting() {
+            if !self.waiting() && self.steps_finished() {
                 return self.finish(now_ms, official);
             }
             return Vec::new();
@@ -516,7 +607,7 @@ impl TheHour {
             _ => Verdict::Silent("the reply carried no answer".to_string()),
         };
         self.results.push((target, verdict));
-        if !self.waiting() {
+        if !self.waiting() && self.steps_finished() {
             return self.finish(now_ms, official);
         }
         Vec::new()
@@ -529,8 +620,17 @@ impl TheHour {
             if *v == Verdict::Pass { passed += 1 } else { failed += 1 }
             let cal = self.cal_answers.get(&t.base)
                 .and_then(|a| calibration(a, self.previous.get(&t.base), self.hour_ms, self.utc_offset_minutes));
-            let body = device_report_with(t, v, self.hour_ms, cal.as_ref());
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
+            let mut body = device_report_with(t, v, self.hour_ms, cal.as_ref());
+            if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&body) {
+                // what the unit was sent after its test, and when
+                let after: Vec<serde_json::Value> = self.steps_done.iter().enumerate()
+                    .filter_map(|(i, at)| t.after.get(i).filter(|s| !s.is_empty())
+                        .map(|sent| serde_json::json!({"at": iso_from_unix_ms(*at), "sent": sent})))
+                    .collect();
+                if !after.is_empty() {
+                    v["after"] = after.into();
+                    body = v.to_string();
+                }
                 self.previous.insert(t.base.clone(), v); // the next hour continues from this one
             }
             out.push(Action::Report { topic: format!("{}/{REPORT_LEAF}", t.base), body });
@@ -564,6 +664,15 @@ pub fn self_test_scpi(repo: &crate::repository::KomandRepository, model: &str, c
     (scpi.ends_with('?') && !scpi.contains('<')).then_some(scpi)
 }
 
+/// A command of `model`'s OWN table, by name, when it takes no argument — the
+/// steps after the test (`Reset_Device`, `Clear_Status`, `Do_System_Beeper`). The
+/// same rule as the self-test: never a donor's, never one with a `<value>`.
+pub fn own_command_scpi(repo: &crate::repository::KomandRepository, model: &str, command: &str) -> Option<String> {
+    let cmd = repo.models.get(model)?.get(command)?;
+    let scpi = cmd.template(false).trim().to_string();
+    (!scpi.is_empty() && !scpi.contains('<')).then_some(scpi)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -585,12 +694,22 @@ mod tests {
         }
     }
 
+    fn sent(a: &[Action]) -> Vec<&str> {
+        a.iter().filter_map(|x| match x { Action::Send { scpi, .. } => Some(scpi.as_str()), _ => None }).collect()
+    }
+
+    fn report_of(a: &[Action]) -> serde_json::Value {
+        let body = a.iter().find_map(|x| match x { Action::Report { body, .. } => Some(body.clone()), _ => None }).unwrap();
+        serde_json::from_str(&body).unwrap()
+    }
+
     fn target(dev: &str) -> Target {
         Target {
             base: format!("APK.audio/System/Protocols/visa/Device/DMM/34401A/{dev}"),
             model: "34401A".into(),
             scpi: "*TST?".into(),
             cal: Vec::new(),
+            after: vec![vec!["*RST".into()], vec!["*CLS".into(), "SYSTem:BEEPer".into()]],
         }
     }
 
@@ -629,7 +748,15 @@ mod tests {
             scpi: "*TST?".into(),
         });
         assert!(h.on_reply(&target("Dev1").base, "*TST?", Some("+0"), None, H16 + 2_000, true).is_empty());
-        let a = h.on_reply(&target("Dev2").base, "*TST?", Some("12"), None, H16 + 3_000, true);
+        assert!(h.on_reply(&target("Dev2").base, "*TST?", Some("12"), None, H16 + 3_000, true).is_empty(),
+                "every unit answered, but the steps after the test are still to come");
+        assert!(h.held());
+        assert!(h.tick(H16 + 44_999, true, Vec::new).is_empty());
+        let a = h.tick(H16 + 45_000, true, Vec::new);
+        assert_eq!(sent(&a), ["*RST", "*RST"], "at 45 s every tested unit resets");
+        assert!(h.held());
+        let a = h.tick(H16 + 60_000, true, Vec::new);
+        assert_eq!(sent(&a), ["*CLS", "SYSTem:BEEPer", "*CLS", "SYSTem:BEEPer"], "at 1 min: clear and beep");
         assert_eq!(a.iter().filter_map(phase_of).collect::<Vec<_>>(), ["running"]);
         assert_eq!(a.iter().filter(|x| matches!(x, Action::Report { .. })).count(), 2);
         assert!(!h.held());
@@ -686,8 +813,9 @@ mod tests {
         h.tick(H16 - 10_000, true, Vec::new);
         h.tick(H16 - 7_000, true, Vec::new);
         h.tick(H16, true, || vec![target("Dev1")]);
-        assert!(h.tick(H16 + 59_000, true, Vec::new).is_empty());
+        assert!(h.tick(H16 + 59_000, true, Vec::new).iter().all(|x| phase_of(x).is_none()));
         let a = h.tick(H16 + 60_000, true, Vec::new);
+        assert_eq!(sent(&a), ["*CLS", "SYSTem:BEEPer"], "a silent unit is cleared too: it was tested");
         assert_eq!(a.iter().filter_map(phase_of).collect::<Vec<_>>(), ["running"]);
         assert!(matches!(h.results()[0].1, Verdict::Silent(_)));
     }
@@ -701,7 +829,8 @@ mod tests {
         assert!(h.on_reply(&target("Dev1").base, "FUNC?", Some("0"), None, H16 + 1, true).is_empty());
         assert!(h.on_reply(&target("Dev9").base, "*TST?", Some("0"), None, H16 + 1, true).is_empty());
         assert_eq!(h.phase(), Phase::SelfTest);
-        let a = h.on_reply(&target("Dev1").base, "*TST?", None, Some("timed out"), H16 + 2, true);
+        assert!(h.on_reply(&target("Dev1").base, "*TST?", None, Some("timed out"), H16 + 2, true).is_empty());
+        let a = h.tick(H16 + 60_000, true, Vec::new);
         assert_eq!(a.iter().filter_map(phase_of).collect::<Vec<_>>(), ["running"]);
     }
 
@@ -747,6 +876,16 @@ mod tests {
         assert_eq!(v["phase"], "boom");
         assert_eq!(v["rehearsal"], true);
         assert!(!h.rehearse(now + 2_000, 0), "not mid-cycle");
+    }
+
+    #[test]
+    fn the_steps_after_the_test_are_each_models_own_commands() {
+        let root = crate::tools::komand_root().expect("the INSTRUMENTS tree beside this crate");
+        let repo = crate::repository::KomandRepository::new(&root.to_string_lossy());
+        assert_eq!(own_command_scpi(&repo, "54641D", "Reset_Device").as_deref(), Some("*RST"));
+        assert_eq!(own_command_scpi(&repo, "54641D", "Do_Clear_Status").as_deref(), Some("*CLS"));
+        assert_eq!(own_command_scpi(&repo, "34401A", "Do_System_Beeper").as_deref(), Some("SYSTem:BEEPer"));
+        assert_eq!(own_command_scpi(&repo, "54641D", "Do_System_Beeper"), None, "a scope with no beeper is sent none");
     }
 
     #[test]
@@ -806,12 +945,18 @@ mod tests {
         let a = h.tick(H16, true, || vec![t.clone()]);
         let sent: Vec<_> = a.iter().filter_map(|x| match x { Action::Send { scpi, .. } => Some(scpi.as_str()), _ => None }).collect();
         assert_eq!(sent, ["*TST?", "CAL:COUNt?"], "the calibration right after the self-test");
+        let doc = a.iter().find_map(|x| match x { Action::Announce(d) => Some(d.clone()), _ => None }).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&doc).unwrap();
+        assert_eq!(doc["expected"], "2026-11-04T16:01:00.000Z", "the self-test's expected end is said");
         assert!(h.on_reply(&t.base, "*TST?", Some("+0"), None, H16 + 1_000, true).is_empty(), "still waiting on CAL");
-        let a = h.on_reply(&t.base, "CAL:COUNt?", Some("+35"), None, H16 + 2_000, true);
-        let report = a.iter().find_map(|x| match x { Action::Report { body, .. } => Some(body.clone()), _ => None }).unwrap();
-        let v: serde_json::Value = serde_json::from_str(&report).unwrap();
+        assert!(h.on_reply(&t.base, "CAL:COUNt?", Some("+35"), None, H16 + 2_000, true).is_empty());
+        h.tick(H16 + 45_000, true, Vec::new);
+        let v = report_of(&h.tick(H16 + 60_000, true, Vec::new));
         assert_eq!(v["verdict"], "pass");
         assert_eq!(v["calibration"]["count"], 35);
+        assert_eq!(v["after"][0]["sent"], serde_json::json!(["*RST"]));
+        assert_eq!(v["after"][0]["at"], "2026-11-04T16:00:45.000Z");
+        assert_eq!(v["after"][1]["sent"], serde_json::json!(["*CLS", "SYSTem:BEEPer"]));
     }
 
     #[test]
@@ -823,8 +968,7 @@ mod tests {
         h.tick(H16 - 7_000, true, Vec::new);
         h.tick(H16, true, || vec![t.clone()]);
         h.on_reply(&t.base, "*TST?", Some("+0"), None, H16 + 1_000, true);
-        let a = h.on_reply(&t.base, ":CALibrate:DATE?", None, Some("-113"), H16 + 2_000, true);
-        let report = a.iter().find_map(|x| match x { Action::Report { body, .. } => Some(body.clone()), _ => None }).unwrap();
-        assert!(serde_json::from_str::<serde_json::Value>(&report).unwrap().get("calibration").is_none());
+        h.on_reply(&t.base, ":CALibrate:DATE?", None, Some("-113"), H16 + 2_000, true);
+        assert!(report_of(&h.tick(H16 + 60_000, true, Vec::new)).get("calibration").is_none());
     }
 }
