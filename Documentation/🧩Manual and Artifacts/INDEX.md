@@ -8,5 +8,6 @@ How to use it and how it is built.
 | Page | What |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture — AUDIO.komand |
+| [INTERFACES.md](INTERFACES.md) | APK.audio.Docker.APK.audio.komand — interfaces and deployment |
 | [SMOKE.md](SMOKE.md) | Smoke test — AUDIO.komand |
 <!-- /wiki:index -->
