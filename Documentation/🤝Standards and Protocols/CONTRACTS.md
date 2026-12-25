@@ -85,3 +85,20 @@ SCPI and IEEE 488.2 common commands (`*IDN?`, `*TST?`, `*RST`, `*CLS`, `*OPC?`).
 |---|---|---|
 | `measure-the-rig.sh [--json]` | reads `APK_MQTT_HOST`, `APK_MQTT_PORT`, `APK_GPIB_GATEWAY`, `APK_GPIB_ADDRESSES` and `.rig/broker.env`; publishes nothing; exit code = number of the first failed rung | `captures/measure-the-rig.sh:25-44` |
 | `provoke-1-four-verbs.sh`, `-2-targeted-panel.sh`, `-3-readback-and-reply.sh` | publish test widgets (`…/config`, then presses) under `APK.audio/Gui/Komands/` with `mosquitto_pub` | `captures/provoke-1-four-verbs.sh:9-57` |
+
+## Names in the source that are not contracts
+
+The source holds these names. Each one is not a contract, for the reason given.
+
+| Name | File and line | Why |
+|---|---|---|
+| `APK.audio/Gui/Komands/DMM/Set_Integration_NPLC_targeted` | `captures/provoke-2-targeted-panel.sh:24` | test value in a bench script: the `correlation_id` in a simulated instrument reply; instance of the widget topic `APK.audio/Gui/Komands/…` |
+| `APK.audio/Gui/Komands/DMM/Set_Resolution_Nplcycles_targeted` | `captures/provoke-3-readback-and-reply.sh:23` | test value in a bench script: the `correlation_id` in a simulated instrument reply; instance of the widget topic `APK.audio/Gui/Komands/…` |
+| `APK.audio/System/Protocols/visa/Device/Spectrum/N9340B/Dev0` | `src/readings.rs:146` | test value in unit test code: instance of pattern `APK.audio/System/Protocols/<protocol>/Device/<device path>` |
+| `APK.audio/System/Protocols/visa/Device/DMM/34401A/DevttyUSB2` | `src/refresh.rs:255` | test value in unit test code: instance of pattern `APK.audio/System/Protocols/<protocol>/Device/<device path>` |
+| `APK.audio/System/Protocols/visa/Device/DMM/34401A/DevttyUSB3` | `src/refresh.rs:256` | test value in unit test code: instance of pattern `APK.audio/System/Protocols/<protocol>/Device/<device path>` |
+| `APK.audio/System/Protocols/visa/Device/Power/66104A/Dev730-7` | `src/refresh.rs:271` | test value in unit test code: instance of pattern `APK.audio/System/Protocols/<protocol>/Device/<device path>` |
+| `APK.audio/System/Protocols/visa/Device/Load/6060B/Dev722` | `src/refresh.rs:280` | test value in unit test code: instance of pattern `APK.audio/System/Protocols/<protocol>/Device/<device path>` |
+| `APK.audio/System/Protocols/visa/Device/Spectrum/N9340B/DevCN03480580` | `src/sweep.rs:540` | test value in unit test code: instance of pattern `APK.audio/System/Protocols/<protocol>/Device/<device path>` |
+| `APK.audio/System/Protocols/visa/Device/DMM/34401A` | `src/the_hour.rs:708` | test value in unit test code: instance of pattern `APK.audio/System/Protocols/<protocol>/Device/<device path>` |
+| `APK.audio/Gui/Bench/Gen1/Frequency` | `src/verbs/mod.rs:577` | test value in unit test code: instance of pattern `APK.audio/Gui/<panel path>` |
