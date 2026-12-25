@@ -61,3 +61,27 @@ All keys are listed in `agent.toml` `[config] reads` and documented in `config.i
 ## External standards
 
 SCPI and IEEE 488.2 common commands (`*IDN?`, `*TST?`, `*RST`, `*CLS`, `*OPC?`).
+
+## Additions: ignore topic, developer scripts and the Sony tool
+
+| Contract | Direction | Detail | Kept at |
+|---|---|---|---|
+| `[komand] topic_ignore` (`APK.audio/System/Protocols/komand/ignore`) | subscribe side | a message on this topic is dropped | `src/config.rs:70`, `src/mqtt/handlers.rs:117` |
+| Activity document | publish | also carries `servername`, `root`, `topic`, `source`, `ts`, and `control_topic` when known | `src/verbs/mod.rs:75-98` |
+
+### `tools/sony_apr_p2.py` (Sony 9-pin, RS-422 at 38400; run by hand)
+
+| Contract | Direction | Detail | Kept at |
+|---|---|---|---|
+| Arguments | CLI | `--unit 1..4`, `--port`, `--baud`, `--simulate`, `--broker`, `--iterations` | `tools/sony_apr_p2.py:156-162` |
+| `APK.audio/System/Protocols/sony_apr/{unit}/outgoing/command` | subscribe | JSON `action`, `target_tc` | `tools/sony_apr_p2.py:181-193` |
+| `…/sony_apr/{unit}/incoming/timecode`, `/counter`, `/status` | publish, not retained, each second | `{tc, drop_frame, ts}`, `{counter, unit, ts}`, `{status, unit, ts}` | `tools/sony_apr_p2.py:207-216` |
+
+`tools/borrow_census.py <instruments folder>` reads `*.komand` files and writes nothing.
+
+### Bench scripts in `captures/`
+
+| Script | Contract | Kept at |
+|---|---|---|
+| `measure-the-rig.sh [--json]` | reads `APK_MQTT_HOST`, `APK_MQTT_PORT`, `APK_GPIB_GATEWAY`, `APK_GPIB_ADDRESSES` and `.rig/broker.env`; publishes nothing; exit code = number of the first failed rung | `captures/measure-the-rig.sh:25-44` |
+| `provoke-1-four-verbs.sh`, `-2-targeted-panel.sh`, `-3-readback-and-reply.sh` | publish test widgets (`…/config`, then presses) under `APK.audio/Gui/Komands/` with `mosquitto_pub` | `captures/provoke-1-four-verbs.sh:9-57` |
