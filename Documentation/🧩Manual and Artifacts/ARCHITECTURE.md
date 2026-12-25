@@ -1,8 +1,8 @@
 # Architecture — AUDIO.komand
 
-← [Wiki home](../README.md) · the bus surface is in [CONTRACTS.md](../CONTRACTS.md)
+← [Wiki home](../README.md) · the bus surface is in [CONTRACTS.md](../%F0%9F%A4%9DStandards%20and%20Protocols/CONTRACTS.md)
 
-One Rust binary, `apkaudio-komand` (crate in `Cargo.toml`, its own empty `[workspace]`, plus `apkaudio-contracts` from `../NODE.BareMetal/SRC/contracts/rust`).
+One Rust binary, `apkaudio-komand` (crate in `Cargo.toml`, its own empty `[workspace]`, plus `apkaudio-contracts` and `apk-plugin-runner` from the `APK.plugin.SDK` tag `sdk-v2.5`).
 
 ## Two modes
 
@@ -37,7 +37,7 @@ One Rust binary, `apkaudio-komand` (crate in `Cargo.toml`, its own empty `[works
 | `topic_ignore` | `…/komand/ignore` | a publish on exactly this topic is dropped |
 | `prefer_short_scpi` | `false` | send `scpiFast` where a table has one |
 | `utc_offset_minutes` | `0` | TIME OF DAY offset; no tz database is carried |
-| `refresh_seconds` | `0` (shipped `60`) | re-ask answered queries this often; `0` = off |
+| `refresh_seconds` | `0` (shipped `240`) | re-ask answered queries this often; `0` = off |
 | `refresh_never` | empty (shipped: `MEAS, READ, FETC, INIT, *TST, *CAL, *RST, *TRG, *ESR, *OPC, *WAI, CAL, SYST:ERR, DATA, +:EVEN, +:+:EVEN, +:+:+:EVEN`) | `:`-paths of SCPI keyword prefixes never re-asked (a long form starts with its short form; `+` = any keyword). Empty = the refresh does not run |
 
 ## Files
@@ -47,6 +47,9 @@ One Rust binary, `apkaudio-komand` (crate in `Cargo.toml`, its own empty `[works
 | `src/main.rs` | CLI, start-up, tree location for the agent |
 | `src/mqtt.rs` | connection, subscriptions, caches, the event loop |
 | `src/verbs/` | the four verbs, `narrate`, `refuse` |
+| `src/the_hour.rs` | the hourly boom, self-test, reset and clear |
+| `src/sweep.rs`, `src/sweep_record.rs` | spectrum sweep recorder and its NDJSON files |
+| `src/refresh.rs`, `src/asker.rs` | repeat of answered queries; the asker id on each write |
 | `src/converters.rs` | string-decimal unit scaling and value converters |
 | `src/readings.rs` | reply attribution and splitting |
 | `src/repository.rs` | loading the `.komand` tables, donor borrowing |

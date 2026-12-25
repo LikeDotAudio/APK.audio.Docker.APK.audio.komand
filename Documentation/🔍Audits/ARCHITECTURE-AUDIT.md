@@ -28,7 +28,7 @@ The definition plane: turns a GUI control press on the bus into a vendor SCPI st
 Score key: 3 meets the standard · 2 minor gaps · 1 significant gaps · 0 absent / violated.
 
 ## Findings
-1. **Good — contract-first topics.** [CONTRACTS.md](../CONTRACTS.md) separates "from the contract" vs "spelled in this crate"; the VISA reply filter, monitor, config defaults and the reading envelope come from `apkaudio-contracts`; heartbeat + Last Will from `heartbeat::heartbeat_lwt`.
+1. **Good — contract-first topics.** [CONTRACTS.md](../%F0%9F%A4%9DStandards%20and%20Protocols/CONTRACTS.md) separates "from the contract" vs "spelled in this crate"; the VISA reply filter, monitor, config defaults and the reading envelope come from `apkaudio-contracts`; heartbeat + Last Will from `heartbeat::heartbeat_lwt`.
 2. **Good — tunables in config.ini, no device lists in code**; `enabled` defaults false; retained value never fires a command (documented in README).
 3. **Good — smoke page present** — [SMOKE.md](../%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md); `captures/measure-the-rig.sh` is a real end-to-end probe.
 4. **Good — `--strict` is the default gate.** 254 findings were cleared (checker fixes, declared aliases, manual-cited table fixes, 23 commands retired with citations); the 59 left are owner-accepted residue with reasons in `src/tools/accepted_residue.json` (54641D: guide behind Keysight's form; Porta_one: no public reference; 4263A: no 4263A manual). A new finding or a stale allow-list entry fails `./check.sh`.

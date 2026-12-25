@@ -1,5 +1,7 @@
 # AUDIO.komand
 
+**Read:** [Manual](Documentation/%F0%9F%A7%A9Manual%20and%20Artifacts/MANUAL.md) · [Contracts](Documentation/%F0%9F%A4%9DStandards%20and%20Protocols/CONTRACTS.md) · [Character](Documentation/%F0%9F%8F%9BPhilosophy/CHARACTER.md) · [Ideas](Documentation/%F0%9F%92%A1Notes%20and%20Ideas/DEVELOPMENT-IDEAS.md)
+
 **Wiki:** [Documentation/README.md](Documentation/README.md) — principles, architecture, delivery.
 
 KOMAND — the definition plane. One Rust binary, `apkaudio-komand`, with two jobs:
@@ -11,7 +13,7 @@ KOMAND — the definition plane. One Rust binary, `apkaudio-komand`, with two jo
 |---|---|
 | **Recipe** | none of its own — built and run inside the `NODE.BareMetal` image (`NODE.BareMetal/Docker/Dockerfile` copies this folder, builds `--manifest-path PODS/POD.THICK/AUDIO.komand/Cargo.toml`, and copies `config.ini` to `/app/komand/config.ini`) |
 | **Started by** | the BareMetal supervisor: the `komand` entry in `NODE.BareMetal/SRC/agents.json` (`argv: apkaudio-komand`, cwd `/app/komand`, `KOMAND_REPO_PATH=/app/Instruments`, `restart: always`) |
-| **Source** | this repository (https://github.com/LikeDotAudio/APK.audio.Docker.APK.audio.komand.git) — crate `apkaudio-komand`, its own empty `[workspace]`, plus `apkaudio-contracts` from `../NODE.BareMetal/SRC/contracts/rust` |
+| **Source** | this repository (https://github.com/LikeDotAudio/APK.audio.Docker.APK.audio.komand.git) — crate `apkaudio-komand`, its own empty `[workspace]`, plus `apkaudio-contracts` and `apk-plugin-runner` from the APK.plugin.SDK tag `sdk-v2.5` |
 | **Reads** | `config.ini` from the current directory · the command tables from `KOMAND_REPO_PATH`, else the first directory holding `_komand/` found walking up from the current directory — `../INSTRUMENTS` in a checkout (`src/tools/mod.rs`, `komand_root`) |
 | **Talks to** | the broker only: `MQTT_HOST` (default `localhost`), `MQTT_PORT` (default 1883), credentials from `APK_MQTT_USERNAME` / `APK_MQTT_PASSWORD` via `apkaudio_contracts::broker_auth` |
 | **Publishes** | no ports |
@@ -22,7 +24,7 @@ KOMAND — the definition plane. One Rust binary, `apkaudio-komand`, with two jo
 |---|---|---|---|
 | `topic_listen` (`APK.audio/Gui/#`) | in | — | every control: `…/config` topics carry the `komand_handler` (verb, command, converter, `target`, `model`, `params`); value topics are cached and fire the handler. A **retained** value never fires a command |
 | `APK.audio/System/Protocols/visa/Device/+/+/+/Reply` | in | — | instrument answers, matched back to a command and split |
-| `<device>/Write` (the handler's `target`) | out | no | the SCPI string itself |
+| `<device>/Write` (the handler's `target`) | out | no | to a VISA unit: `{command, correlation_id}`; to another target: the SCPI string |
 | `<device>/Reading/<Command>[/<field>]` | out | yes | `{"schemaVersion":1,"value",…,"unit","origin":"visa:<model>"}` |
 | `config.topic_publish` (`APK.audio/System/Protocols/komand/pub`) | out | no | the enveloped command, for a handler that names no `target` |
 | `APK.audio/System/Protocols/komand/Activity` | out | no | one narration line per press or refusal (`level`, `message`, optional `control_topic`) |
@@ -43,7 +45,7 @@ The four verbs are **DO** (no argument), **SET** (one value through a converter)
 
 ```bash
 ./check.sh                                             # THE check: tests, check-tables, every build-* --check
-cargo test --offline                                   # 99 tests
+cargo test --offline                                   # unit tests
 cargo run -- --help
 cargo run -- check-tables [--strict] [--snapshot F] [--against F]
 cargo run -- build-links  [--check]   # knownDevices.json → tables
@@ -58,7 +60,7 @@ Other folders:
 
 | Path | What |
 |---|---|
-| `Documentation/CONTRACTS.md` | the topics and retain rules this agent actually uses, against `apkaudio-contracts` |
+| `Documentation/🤝Standards and Protocols/CONTRACTS.md` | the topics and retain rules this agent actually uses, against `apkaudio-contracts` |
 | `captures/` | wire captures and the scripts that provoked them (PLAN-22.01): `OBSERVED-MESSAGE-SHAPES.md`, `KOMANDLABEL-RECONCILIATION.md`, `measure-the-rig.sh`, `provoke-*.sh` |
 | `tools/borrow_census.py` | counts what each candidate donor-borrowing rule would answer over the real tree (`python3 tools/borrow_census.py ../INSTRUMENTS`) |
 | `tools/sony_apr_p2.py` | standalone Sony APR 9-pin (P2 / RS-422) transport + LTC reader; `--simulate` runs without hardware, `--broker` listens on `APK.audio/System/Protocols/sony_apr/<unit>/outgoing/command`. Not started by anything |
